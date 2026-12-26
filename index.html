@@ -6,6 +6,7 @@
 <title>Absensi QR - SD Islam Al Aziziyah</title>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f3f6fb;color:#1c2b3a}
@@ -66,7 +67,16 @@ label{font-weight:bold;font-size:14px}.muted{color:#64748b;font-size:13px}.hidde
 <p class="muted">Kolom: Nama Siswa, Kelas, NIS/ID. Format .xlsx, .xls, atau .csv.</p>
 <label>Pilih File Excel atau CSV</label><input type="file" id="importFile" accept=".xlsx,.xls,.csv">
 <button id="importBtn" class="green" type="button">Impor Data Siswa</button><p id="importMsg" class="muted"></p></div>
-<div class="card"><h3>Daftar Siswa</h3><div id="studentList">Memuat...</div></div>
+<div class="card">
+<h3>Daftar Siswa</h3>
+
+<button id="downloadAllQR" class="green">
+Download Semua QR Code (ZIP)
+</button>
+
+<div id="studentList">Memuat...</div>
+<p id="qrDownloadMsg" class="muted"></p>
+</div>
 </section>
 <section id="rekap" class="panel hidden">
 <div class="card"><h3>Rekap Absensi</h3>
