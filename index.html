@@ -711,11 +711,34 @@ async function downloadAllPDF() {
     return;
   }
 
-  const { data: students, error } = await supabase
-    .from("students")
-    .select("id, nama, kelas, nis")
-    .eq("kelas", selectedClass)
-    .order("nama", { ascending: true });
+const { data: allStudents, error } = await supabase
+  .from("students")
+  .select("id, nama, kelas, nis")
+  .order("nama", { ascending: true });
+
+if (error) {
+  alert("Gagal mengambil data siswa: " + error.message);
+  return;
+}
+
+function normalizeClass(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/kelas/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+const students = (allStudents || []).filter(student =>
+  normalizeClass(student.kelas) === normalizeClass(selectedClass)
+);
+
+if (students.length === 0) {
+  alert(
+    "Siswa kelas " + selectedClass +
+    " tidak ditemukan. Periksa penulisan kelas di database."
+  );
+  return;
+}
 
   if (error) {
     alert("Gagal mengambil data siswa: " + error.message);
