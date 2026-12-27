@@ -341,7 +341,10 @@ async function showApp(){
  if(error)throw error;
  if(!data)throw new Error("Profil guru belum tersedia di tabel profiles.");
  currentProfile=data;
- el("teacherName").textContent=data.nama||currentUser.email||"Guru";
+el("teacherName").textContent =
+  data.nama && data.nama.trim() !== ""
+    ? data.nama
+    : currentUser.email;
  el("loginPanel").classList.add("hidden");
  el("appPanel").classList.remove("hidden");
  el("dashboardDate").textContent=formatDate(todayLocal());
