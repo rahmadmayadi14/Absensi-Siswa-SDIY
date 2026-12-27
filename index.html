@@ -135,7 +135,19 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <div class="card">
 <h3>Daftar Siswa</h3>
 <input id="searchStudent" placeholder="Cari nama, kelas, atau NIS...">
-<button id="downloadAllQR" class="green">Download Semua QR (ZIP PDF)</button>
+<label>Pilih Kelas untuk Download QR</label>
+<select id="qrClass">
+  <option value="">Pilih Kelas</option>
+  <option>1A</option><option>1B</option><option>1C</option>
+  <option>2A</option><option>2B</option><option>2C</option>
+  <option>3A</option><option>3B</option><option>3C</option>
+  <option>4A</option><option>4B</option><option>4C</option>
+  <option>5A</option><option>5B</option><option>5C</option>
+  <option>6A</option><option>6B</option><option>6C</option>
+</select>
+<button id="downloadAllQR" class="green">
+  Download QR Per Kelas (ZIP PDF)
+</button>
 <div class="table-wrap">
 <table>
 <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>Aksi</th></tr></thead>
