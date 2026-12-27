@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -11,8 +10,8 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
 *{box-sizing:border-box}
@@ -23,788 +22,680 @@ header{background:#12345a;color:#fff;padding:14px 16px}
 .brand h2{margin:0 0 5px;font-size:19px}
 .brand p{margin:3px 0;font-size:13px}
 main{max-width:950px;margin:auto;padding:15px}
-@media(max-width:480px){
-.brand img{width:42px;height:42px}
-.brand h2{font-size:15px}
-}
+@media(max-width:480px){.brand img{width:42px;height:42px}.brand h2{font-size:15px}}
 button{border:0;border-radius:8px;padding:11px 15px;background:#1769aa;color:#fff;font-weight:bold;cursor:pointer;margin:3px}
 button:disabled{opacity:.5;cursor:not-allowed}
-.green{background:#16834a}
-.red{background:#b42318}
+.green{background:#16834a}.red{background:#b42318}
 .card{background:#fff;padding:18px;border-radius:12px;margin:12px 0;box-shadow:0 2px 10px #0001}
 input,select{width:100%;padding:12px;border:1px solid #ccd6e1;border-radius:8px;margin:6px 0 12px}
 label{font-weight:bold;font-size:14px}
 .muted{color:#64748b;font-size:13px}
 .hidden{display:none!important}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
-.tab{background:#dce8f5;color:#12345a}
-.tab.active{background:#12345a;color:#fff}
+.tab{background:#dce8f5;color:#12345a}.tab.active{background:#12345a;color:#fff}
 .student{padding:12px 0;border-bottom:1px solid #ddd;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #reader{max-width:440px;margin:auto}
-table{width:100%;border-collapse:collapse}
+table{width:100%;border-collapse:collapse;min-width:520px}
 td,th{text-align:left;padding:9px;border-bottom:1px solid #ddd}
+th{background:#eef4fa}
 .notice{padding:10px;border-radius:8px;background:#eef5ff;margin:10px 0;white-space:pre-wrap}
 .table-wrap{overflow-x:auto}
+.status-Hadir{color:#16834a;font-weight:bold}
+.status-Izin{color:#b7791f;font-weight:bold}
+.status-Sakit{color:#b42318;font-weight:bold}
 </style>
 </head>
-
 <body>
-
 <header>
-<div class="brand">
-<img src="./logopondok.png" alt="Logo SD Islam Al Aziziyah">
-<div>
-<h2>ABSENSI SISWA BERBASIS QR CODE</h2>
-<p>SD Islam Al Aziziyah</p>
-<p>Semester Genap | Tahun Ajaran 2026-2027</p>
-</div>
-</div>
+  <div class="brand">
+    <img src="./logopondok.png" alt="Logo SD Islam Al Aziziyah">
+    <div>
+      <h2>ABSENSI SISWA BERBASIS QR CODE</h2>
+      <p>SD Islam Al Aziziyah</p>
+      <p>Semester Genap | Tahun Ajaran 2026-2027</p>
+    </div>
+  </div>
 </header>
 
 <main>
-
 <section id="loginCard" class="card">
-<h3>Masuk Aplikasi</h3>
-<p class="muted">Gunakan email dan password akun guru yang telah dibuat oleh Admin.</p>
-
-<label>Email</label>
-<input id="email" type="email" autocomplete="username" placeholder="nama@email.com">
-
-<label>Password</label>
-<input id="password" type="password" autocomplete="current-password" placeholder="Password">
-
-<button id="loginBtn">Masuk</button>
-<p id="loginMsg" class="muted"></p>
+  <h3>Masuk Aplikasi</h3>
+  <p class="muted">Gunakan email dan password akun guru yang telah dibuat oleh Admin.</p>
+  <label for="email">Email</label>
+  <input id="email" type="email" autocomplete="username" placeholder="nama@email.com">
+  <label for="password">Password</label>
+  <input id="password" type="password" autocomplete="current-password" placeholder="Password">
+  <button id="loginBtn">Masuk</button>
+  <p id="loginMsg" class="muted"></p>
 </section>
 
 <section id="app" class="hidden">
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <div><b id="userEmail"></b><div class="muted" id="userRole"></div></div>
+      <button id="logoutBtn" class="red">Keluar</button>
+    </div>
+  </div>
 
-<div class="card">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-<div>
-<b id="userEmail"></b>
-<div class="muted" id="userRole"></div>
-</div>
-<button id="logoutBtn" class="red">Keluar</button>
-</div>
-</div>
+  <div class="tabs">
+    <button class="tab active" data-tab="hadir">Scan Kehadiran</button>
+    <button class="tab" data-tab="siswa">Data Siswa</button>
+    <button class="tab" data-tab="rekap">Rekap Absensi</button>
+  </div>
 
-<div class="tabs">
-<button class="tab active" data-tab="hadir">Scan Kehadiran</button>
-<button class="tab" data-tab="siswa">Data Siswa</button>
-<button class="tab" data-tab="rekap">Rekap Absensi</button>
-</div>
+  <section id="hadir" class="panel">
+    <div class="card">
+      <h3>Scan QR Siswa</h3>
+      <div id="reader"></div>
+      <p id="scanMsg" class="muted">Tekan Mulai Kamera untuk memindai QR siswa.</p>
+      <button id="startScan">Mulai Kamera</button>
+      <button id="stopScan" class="red">Hentikan</button>
+    </div>
+    <div class="card">
+      <h3>Catat Kehadiran Manual</h3>
+      <label for="manualStudent">Pilih Siswa</label>
+      <select id="manualStudent"><option value="">Pilih siswa</option></select>
+      <label for="manualStatus">Status</label>
+      <select id="manualStatus"><option>Hadir</option><option>Izin</option><option>Sakit</option></select>
+      <button id="manualSave" class="green">Simpan Kehadiran</button>
+      <p id="manualMsg" class="muted"></p>
+    </div>
+  </section>
 
-<section id="hadir" class="panel">
+  <section id="siswa" class="panel hidden">
+    <div class="card">
+      <h3>Tambah Data Siswa</h3>
+      <label for="nama">Nama Lengkap</label><input id="nama" placeholder="Nama siswa">
+      <label for="kelas">Kelas</label><input id="kelas" placeholder="Contoh: 5A">
+      <label for="nis">NIS / ID Siswa</label><input id="nis" placeholder="Nomor unik siswa">
+      <button id="addStudent" class="green">Tambah Siswa</button>
+      <p id="addMsg" class="muted"></p>
+    </div>
 
-<div class="card">
-<h3>Scan QR Siswa</h3>
-<div id="reader"></div>
-<p id="scanMsg" class="muted"></p>
-<button id="startScan">Mulai Kamera</button>
-<button id="stopScan" class="red">Hentikan</button>
-</div>
+    <div class="card">
+      <h3>Impor Banyak Siswa dari Excel / CSV</h3>
+      <p class="muted">Kolom: Nama Siswa, Kelas, NIS/ID. Format .xlsx, .xls, atau .csv.</p>
+      <label for="importFile">Pilih File Excel atau CSV</label>
+      <input type="file" id="importFile" accept=".xlsx,.xls,.csv">
+      <button id="importBtn" class="green" type="button">Impor Data Siswa</button>
+      <p id="importMsg" class="muted"></p>
+    </div>
 
-<div class="card">
-<h3>Catat Kehadiran Manual</h3>
+    <div class="card">
+      <h3>Daftar Siswa</h3>
+      <button type="button" id="downloadAllQR" class="green">Download Semua QR Code (PDF ZIP)</button>
+      <p id="qrDownloadMsg" class="muted"></p>
+      <div id="studentList">Memuat...</div>
+    </div>
+  </section>
 
-<label>Pilih Siswa</label>
-<select id="manualStudent">
-<option value="">Pilih siswa</option>
-</select>
+  <section id="rekap" class="panel hidden">
+    <div class="card">
+      <h3>Rekap Absensi</h3>
+      <label for="filterDate">Tanggal</label><input type="date" id="filterDate">
+      <label for="filterClass">Kelas</label>
+      <select id="filterClass"><option value="">Semua kelas</option></select>
+      <button id="filterBtn">Tampilkan</button>
+      <button id="exportBtn" class="green">Unduh CSV</button>
+      <div id="attendanceList" class="table-wrap"></div>
+    </div>
+  </section>
 
-<label>Status</label>
-<select id="manualStatus">
-<option>Hadir</option>
-<option>Izin</option>
-<option>Sakit</option>
-</select>
-
-<button id="manualSave" class="green">Simpan Kehadiran</button>
-</div>
-
-</section>
-
-<section id="siswa" class="panel hidden">
-
-<div class="card">
-<h3>Tambah Data Siswa</h3>
-
-<label>Nama Lengkap</label>
-<input id="nama" placeholder="Nama siswa">
-
-<label>Kelas</label>
-<input id="kelas" placeholder="Contoh: 5A">
-
-<label>NIS / ID Siswa</label>
-<input id="nis" placeholder="Nomor unik siswa">
-
-<button id="addStudent">Tambah Siswa</button>
-</div>
-
-<div class="card">
-<h3>Impor Banyak Siswa dari Excel / CSV</h3>
-<p class="muted">Kolom: Nama Siswa, Kelas, NIS/ID. Format .xlsx, .xls, atau .csv.</p>
-
-<label>Pilih File Excel atau CSV</label>
-<input type="file" id="importFile" accept=".xlsx,.xls,.csv">
-
-<button id="importBtn" class="green" type="button">Impor Data Siswa</button>
-<p id="importMsg" class="muted"></p>
-</div>
-
-<div class="card">
-<h3>Daftar Siswa</h3>
-
-<button type="button" id="downloadAllQR" class="green">
-Download Semua QR Code (ZIP)
-</button>
-
-<p id="qrDownloadMsg" class="muted"></p>
-<div id="studentList">Memuat...</div>
-</div>
-
-</section>
-
-<section id="rekap" class="panel hidden">
-
-<div class="card">
-<h3>Rekap Absensi</h3>
-
-<label>Tanggal</label>
-<input type="date" id="filterDate">
-
-<label>Kelas</label>
-<select id="filterClass">
-<option value="">Semua kelas</option>
-</select>
-
-<button id="filterBtn">Tampilkan</button>
-<button id="exportBtn" class="green">Unduh CSV</button>
-
-<div id="attendanceList" class="table-wrap"></div>
-</div>
-
-</section>
-
-<div class="card muted">
-Data tersimpan online di Supabase. Setiap guru hanya dapat mengakses data miliknya sendiri.
-</div>
-
+  <div class="card muted">Data tersimpan online di Supabase. Setiap guru hanya dapat mengakses data miliknya sendiri.</div>
 </section>
 </main>
 
 <script>
-const SUPABASE_URL="https://bsepwibzsvnpwpiojega.supabase.co";
-const SUPABASE_KEY="sb_publishable_W43EBQftRne-NkmZIcDjJA_KauGz-CA";
+"use strict";
 
-const client=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
-const el=id=>document.getElementById(id);
+// KONFIGURASI SUPABASE
+const SUPABASE_URL = "https://bsepwibzsvnpwpiojega.supabase.co";
+const SUPABASE_KEY = "sb_publishable_W43EBQftRne-NkmZIcDjJA_KauGz-CA";
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-let user=null;
-let profile=null;
-let students=[];
-let records=[];
-let scanner=null;
-let scanBusy=false;
+const el = id => document.getElementById(id);
+let user = null;
+let profile = null;
+let students = [];
+let records = [];
+let scanner = null;
+let scanBusy = false;
+let visibleRecords = [];
 
-const today=()=>new Date().toLocaleDateString("en-CA");
+function localDateString(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+const today = () => localDateString();
 
-el("filterDate").value=today();
-
-function esc(v){
-return String(v??"").replace(/[&<>"']/g,c=>({
-"&":"&amp;",
-"<":"&lt;",
-">":"&gt;",
-'"':"&quot;",
-"'":"&#39;"
-}[c]));
+function message(id, msg) {
+  const node = el(id);
+  if (node) node.textContent = msg;
 }
 
-function message(id,msg){
-el(id).textContent=msg;
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  })[c]);
 }
 
-async function login(){
-message("loginMsg","Sedang masuk...");
-
-const {data,error}=await client.auth.signInWithPassword({
-email:el("email").value.trim(),
-password:el("password").value
-});
-
-if(error){
-message("loginMsg",error.message);
-return;
+function setBusy(button, busy, label) {
+  button.disabled = busy;
+  if (label) button.textContent = label;
 }
 
-user=data.user;
-await showApp();
+async function login() {
+  const btn = el("loginBtn");
+  message("loginMsg", "Sedang masuk...");
+  setBusy(btn, true, "Memproses...");
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: el("email").value.trim(),
+      password: el("password").value
+    });
+    if (error) throw error;
+    user = data.user;
+    await showApp();
+  } catch (error) {
+    message("loginMsg", "Gagal masuk: " + error.message);
+  } finally {
+    setBusy(btn, false, "Masuk");
+  }
 }
 
-async function showApp(){
-const {data:p,error:pe}=await client
-.from("profiles")
-.select("nama,role")
-.eq("id",user.id)
-.single();
+async function showApp() {
+  if (!user) return;
+  message("loginMsg", "Memuat profil...");
+  const { data: p, error } = await client
+    .from("profiles")
+    .select("nama,role")
+    .eq("id", user.id)
+    .single();
 
-if(pe){
-message("loginMsg","Profil belum tersedia: "+pe.message);
-await client.auth.signOut();
-return;
+  if (error) {
+    message("loginMsg", "Profil belum tersedia: " + error.message);
+    await client.auth.signOut();
+    user = null;
+    return;
+  }
+
+  profile = p;
+  el("loginCard").classList.add("hidden");
+  el("app").classList.remove("hidden");
+  el("userEmail").textContent = user.email || "";
+  el("userRole").textContent = (profile.nama || "Guru") + " · " + (profile.role || "Guru");
+  await loadData();
 }
 
-profile=p;
+async function loadData() {
+  const [studentResult, attendanceResult] = await Promise.all([
+    client.from("students").select("*").order("nama"),
+    client.from("attendance")
+      .select("*, students(nama,kelas,nis)")
+      .order("tanggal", { ascending: false })
+  ]);
 
-el("loginCard").classList.add("hidden");
-el("app").classList.remove("hidden");
+  if (studentResult.error) {
+    alert("Gagal memuat siswa: " + studentResult.error.message);
+    return;
+  }
+  if (attendanceResult.error) {
+    alert("Gagal memuat absensi: " + attendanceResult.error.message);
+    return;
+  }
 
-el("userEmail").textContent=user.email||"";
-el("userRole").textContent=(profile.nama||"Guru")+" · "+profile.role;
-
-await loadData();
+  students = studentResult.data || [];
+  records = attendanceResult.data || [];
+  refresh();
 }
 
-async function loadData(){
-const [s,a]=await Promise.all([
-client.from("students").select("*").order("nama"),
-client.from("attendance")
-.select("*, students(nama,kelas,nis)")
-.order("tanggal",{ascending:false})
-]);
-
-if(s.error){
-alert("Gagal memuat siswa: "+s.error.message);
-return;
-}
-
-if(a.error){
-alert("Gagal memuat absensi: "+a.error.message);
-return;
-}
-
-students=s.data||[];
-records=a.data||[];
-
-refresh();
-}
-
-async function logout(){
-if(scanner&&scanner.isScanning){
-await scanner.stop();
-}
-
-await client.auth.signOut();
-
-user=null;
-profile=null;
-students=[];
-records=[];
-
-el("app").classList.add("hidden");
-el("loginCard").classList.remove("hidden");
-el("password").value="";
-}
-
-el("loginBtn").addEventListener("click",login);
-
-el("password").addEventListener("keydown",e=>{
-if(e.key==="Enter")login();
-});
-
-el("logoutBtn").addEventListener("click",logout);
-
-client.auth.getSession().then(async({data})=>{
-if(data.session){
-user=data.session.user;
-await showApp();
-}
-});
-
-document.querySelectorAll(".tab").forEach(btn=>{
-btn.addEventListener("click",()=>{
-document.querySelectorAll(".tab").forEach(b=>b.classList.remove("active"));
-document.querySelectorAll(".panel").forEach(p=>p.classList.add("hidden"));
-
-btn.classList.add("active");
-el(btn.dataset.tab).classList.remove("hidden");
-});
-});
-
-function refresh(){
-
-el("studentList").innerHTML=students.length
-?students.map(s=>`
-<div class="student">
-<div>
-<b>${esc(s.nama)}</b>
-<div class="muted">${esc(s.kelas)} · ${esc(s.nis)}</div>
-</div>
-<div>
-<button data-action="qr" data-id="${esc(s.id)}">Lihat QR</button>
-<button class="red" data-action="delete" data-id="${esc(s.id)}">Hapus</button>
-</div>
-</div>
-`).join("")
-:'<p class="muted">Belum ada siswa.</p>';
-
-el("manualStudent").innerHTML=
-'<option value="">Pilih siswa</option>'+
-students.map(s=>`
-<option value="${esc(s.id)}">${esc(s.nama)} (${esc(s.kelas)})</option>
-`).join("");
-
-const classes=[...new Set(students.map(s=>s.kelas))];
-
-el("filterClass").innerHTML=
-'<option value="">Semua kelas</option>'+
-classes.map(c=>`
-<option value="${esc(c)}">${esc(c)}</option>
-`).join("");
-
-renderRecords();
-}
-
-async function addStudent(name,klass,nis){
-
-if(!name||!klass||!nis){
-throw Error("Lengkapi nama, kelas, dan NIS.");
-}
-
-const {error}=await client.from("students").insert({
-teacher_id:user.id,
-nama:name,
-kelas:klass,
-nis:nis
-});
-
-if(error)throw error;
-}
-
-
-el("downloadAllQR").addEventListener("click", async function () {
-    const btn = el("downloadAllQR");
-
-    if (!students.length) {
-        alert("Belum ada data siswa.");
-        return;
-    }
-
-    if (typeof JSZip === "undefined") {
-        alert("JSZip belum berhasil dimuat.");
-        return;
-    }
-
-    if (typeof QRCode === "undefined") {
-        alert("Library QR Code belum berhasil dimuat.");
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = "Membuat ZIP...";
-
+async function stopScanner(silent = false) {
+  if (scanner && scanner.isScanning) {
     try {
-        const zip = new JSZip();
-
-        for (let i = 0; i < students.length; i++) {
-            const s = students[i];
-
-            message(
-                "qrDownloadMsg",
-                "Membuat QR " + (i + 1) + " dari " + students.length
-            );
-
-            const temp = document.createElement("div");
-            document.body.appendChild(temp);
-
-            new QRCode(temp, {
-                text: "ABSENSI:" + s.id,
-                width: 500,
-                height: 500,
-                correctLevel: QRCode.CorrectLevel.H
-            });
-
-            const img = temp.querySelector("img");
-            const canvas = temp.querySelector("canvas");
-
-            let dataURL = "";
-
-            if (img && img.src) {
-                dataURL = img.src;
-            } else if (canvas) {
-                dataURL = canvas.toDataURL("image/png");
-            }
-
-            temp.remove();
-
-            if (!dataURL) {
-                throw new Error("QR gagal dibuat: " + s.nama);
-            }
-
-            const base64 = dataURL.split(",")[1];
-
-            const namaFile = (
-                s.nama + "_" + s.kelas + "_" + s.nis
-            ).replace(/[\\/:*?"<>|]/g, "_");
-
-            zip.file(namaFile + ".png", base64, {
-                base64: true
-            });
-        }
-
-        message("qrDownloadMsg", "Sedang membuat file ZIP...");
-
-        const hasil = await zip.generateAsync({
-            type: "blob",
-            compression: "DEFLATE",
-            compressionOptions: { level: 6 }
-        });
-
-        const url = URL.createObjectURL(hasil);
-        const link = document.createElement("a");
-
-        link.href = url;
-        link.download = "QR_CODE_SEMUA_SISWA.zip";
-
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-
-        setTimeout(function () {
-            URL.revokeObjectURL(url);
-        }, 10000);
-
-        message(
-            "qrDownloadMsg",
-            "Berhasil! " + students.length + " QR Code sudah dibuat."
-        );
-
+      await scanner.stop();
+      if (!silent) message("scanMsg", "Kamera dihentikan.");
     } catch (error) {
-        console.error(error);
-        alert("Download gagal: " + error.message);
-        message("qrDownloadMsg", "Download gagal.");
-    } finally {
-        btn.disabled = false;
-        btn.textContent = "Download Semua QR Code (ZIP)";
+      if (!silent) message("scanMsg", "Gagal menghentikan kamera: " + error.message);
     }
-});
-
-
-try{
-
-await addStudent(
-el("nama").value.trim(),
-el("kelas").value.trim(),
-el("nis").value.trim()
-);
-
-el("nama").value="";
-el("kelas").value="";
-el("nis").value="";
-
-await loadData();
-
-alert("Siswa berhasil ditambahkan.");
-
-}catch(e){
-alert("Gagal menambah siswa: "+e.message);
+  }
 }
 
-});
-
-el("importBtn").addEventListener("click",async()=>{
-
-const file=el("importFile").files[0];
-
-if(!file){
-alert("Pilih file Excel/CSV.");
-return;
+async function logout() {
+  await stopScanner(true);
+  await client.auth.signOut();
+  user = null;
+  profile = null;
+  students = [];
+  records = [];
+  el("app").classList.add("hidden");
+  el("loginCard").classList.remove("hidden");
+  el("password").value = "";
+  message("loginMsg", "Anda sudah keluar.");
 }
 
-if(!window.XLSX){
-alert("Modul Excel belum termuat. Periksa internet.");
-return;
+function refresh() {
+  el("studentList").innerHTML = students.length
+    ? students.map(s => `
+      <div class="student">
+        <div><b>${esc(s.nama)}</b><div class="muted">${esc(s.kelas)} · ${esc(s.nis)}</div></div>
+        <div>
+          <button type="button" data-action="qr" data-id="${esc(s.id)}">Lihat QR</button>
+          <button type="button" class="red" data-action="delete" data-id="${esc(s.id)}">Hapus</button>
+        </div>
+      </div>`).join("")
+    : '<p class="muted">Belum ada siswa.</p>';
+
+  el("manualStudent").innerHTML =
+    '<option value="">Pilih siswa</option>' +
+    students.map(s => `<option value="${esc(s.id)}">${esc(s.nama)} (${esc(s.kelas)})</option>`).join("");
+
+  const classes = [...new Set(students.map(s => s.kelas).filter(Boolean))].sort();
+  const oldClass = el("filterClass").value;
+  el("filterClass").innerHTML = '<option value="">Semua kelas</option>' +
+    classes.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  if (classes.includes(oldClass)) el("filterClass").value = oldClass;
+
+  renderRecords();
 }
 
-try{
-
-const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
-
-const rows=XLSX.utils.sheet_to_json(
-wb.Sheets[wb.SheetNames[0]],
-{header:1,defval:""}
-);
-
-if(!rows.length)throw Error("File kosong.");
-
-const norm=v=>String(v??"").trim().toLowerCase().replace(/[\s._/-]+/g,"");
-
-const h=rows[0].map(norm);
-const find=a=>h.findIndex(x=>a.includes(x));
-
-let ni=find(["nama","namasiswa","namalengkap","name","fullname"]);
-let ki=find(["kelas","rombel","class"]);
-let ii=find(["nis","nisn","id","nisid","nomorinduk","nomorinduksiswa"]);
-let start=0;
-
-if(ni>=0||ki>=0||ii>=0){
-if(ni<0)ni=0;
-if(ki<0)ki=1;
-if(ii<0)ii=2;
-start=1;
-}else{
-ni=0;
-ki=1;
-ii=2;
+async function addStudent(name, klass, nis) {
+  if (!name || !klass || !nis) throw new Error("Lengkapi nama, kelas, dan NIS.");
+  const { error } = await client.from("students").insert({
+    teacher_id: user.id, nama: name, kelas: klass, nis: nis
+  });
+  if (error) throw error;
 }
 
-let added=0;
-let skipped=0;
+async function saveAttendance(studentId, status) {
+  if (!studentId) throw new Error("Pilih siswa terlebih dahulu.");
+  const student = students.find(s => String(s.id) === String(studentId));
+  if (!student) throw new Error("Data siswa tidak ditemukan.");
 
-for(let i=start;i<rows.length;i++){
+  const date = today();
+  const { data: existing, error: findError } = await client
+    .from("attendance")
+    .select("id")
+    .eq("teacher_id", user.id)
+    .eq("student_id", student.id)
+    .eq("tanggal", date)
+    .maybeSingle();
 
-const r=rows[i];
+  if (findError) throw findError;
 
-const name=String(r[ni]??"").trim();
-const klass=String(r[ki]??"").trim();
-const nis=String(r[ii]??"").trim();
+  let result;
+  if (existing) {
+    result = await client.from("attendance")
+      .update({ status })
+      .eq("id", existing.id);
+  } else {
+    result = await client.from("attendance").insert({
+      teacher_id: user.id,
+      student_id: student.id,
+      tanggal: date,
+      status: status
+    });
+  }
+  if (result.error) throw result.error;
 
-if(!name||!klass||!nis){
-skipped++;
-continue;
+  await loadData();
+  return student;
 }
 
-const {error}=await client.from("students").insert({
-teacher_id:user.id,
-nama:name,
-kelas:klass,
-nis:nis
-});
-
-if(error){
-if(error.code==="23505")skipped++;
-else throw error;
-}else{
-added++;
+function relationStudent(record) {
+  if (Array.isArray(record.students)) return record.students[0] || {};
+  return record.students || {};
 }
 
+function renderRecords() {
+  const date = el("filterDate").value || today();
+  const klass = el("filterClass").value;
+  visibleRecords = records.filter(r => {
+    const st = relationStudent(r);
+    return r.tanggal === date && (!klass || st.kelas === klass);
+  });
+
+  if (!visibleRecords.length) {
+    el("attendanceList").innerHTML = '<p class="muted">Belum ada data absensi untuk tanggal dan kelas ini.</p>';
+    return;
+  }
+
+  el("attendanceList").innerHTML = `
+    <table>
+      <thead><tr><th>No.</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>Status</th><th>Tanggal</th></tr></thead>
+      <tbody>${visibleRecords.map((r, i) => {
+        const s = relationStudent(r);
+        return `<tr>
+          <td>${i + 1}</td><td>${esc(s.nama || "-")}</td>
+          <td>${esc(s.kelas || "-")}</td><td>${esc(s.nis || "-")}</td>
+          <td class="status-${esc(r.status)}">${esc(r.status)}</td>
+          <td>${esc(r.tanggal)}</td>
+        </tr>`;
+      }).join("")}</tbody>
+    </table>`;
 }
 
-await loadData();
-
-message(
-"importMsg",
-`${added} siswa ditambahkan; ${skipped} baris duplikat/tidak lengkap dilewati.`
-);
-
-el("importFile").value="";
-
-}catch(e){
-alert("Impor gagal: "+e.message);
-}
-
-});
-
-el("studentList").addEventListener("click",async e=>{
-
-const b=e.target.closest("button[data-action]");
-
-if(!b)return;
-
-const s=students.find(x=>String(x.id)===b.dataset.id);
-
-if(!s)return;
-
-if(b.dataset.action==="qr"){
-showQR(s);
-}
-
-if(b.dataset.action==="delete"&&confirm("Hapus siswa "+s.nama+"?")){
-
-const {error}=await client
-.from("students")
-.delete()
-.eq("id",s.id);
-
-if(error){
-alert("Gagal menghapus: "+error.message);
-}else{
-await loadData();
-}
-
-}
-
-});
-
-function showQR(s){
-
-const w=window.open("","_blank","width=420,height=550");
-
-if(!w){
-alert("Izinkan pop-up Chrome.");
-return;
-}
-
-const payload="ABSENSI:"+s.id;
-
-w.document.write(`
-<html>
-<head>
-<title>QR Siswa</title>
-</head>
-<body style="font-family:Arial;text-align:center;padding:20px">
-<h2>${esc(s.nama)}</h2>
-<p>${esc(s.kelas)} · ${esc(s.nis)}</p>
-<div id="qrcode" style="display:inline-block"></div>
-<p>QR ABSENSI SISWA</p>
-<button onclick="window.print()">Cetak QR</button>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
-<script>
-new QRCode(document.getElementById("qrcode"),{
-text:${JSON.stringify(payload)},
-width:250,
-height:250
-});
-<\/script>
-</body>
-</html>
-`);
-
-w.document.close();
-}
-
-el("downloadAllQR").addEventListener("click", async function () {
-    const btn = el("downloadAllQR");
-
-    if (!students.length) {
-        alert("Belum ada data siswa.");
-        return;
-    }
-
-    if (typeof JSZip === "undefined" ||
-        typeof QRCode === "undefined" ||
-        typeof window.jspdf === "undefined") {
-        alert("Library ZIP, QR Code, atau PDF belum berhasil dimuat.");
-        return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = "Membuat PDF...";
-
-    try {
-        const zip = new JSZip();
-        const { jsPDF } = window.jspdf;
-
-        for (let i = 0; i < students.length; i++) {
-            const s = students[i];
-
-            message(
-                "qrDownloadMsg",
-                "Membuat PDF " + (i + 1) + " dari " + students.length
-            );
-
-            const temp = document.createElement("div");
-            document.body.appendChild(temp);
-
-            new QRCode(temp, {
-                text: "ABSENSI:" + s.id,
-                width: 500,
-                height: 500,
-                correctLevel: QRCode.CorrectLevel.H
-            });
-
-            const canvas = temp.querySelector("canvas");
-
-            if (!canvas) {
-                temp.remove();
-                throw new Error("QR gagal dibuat: " + s.nama);
-            }
-
-            const qrImage = canvas.toDataURL("image/png");
-            temp.remove();
-
-            // Membuat PDF ukuran A4
-            const pdf = new jsPDF("p", "mm", "a4");
-
-            pdf.setFontSize(18);
-            pdf.text("KARTU QR CODE ABSENSI", 105, 30, {
-                align: "center"
-            });
-
-            pdf.setFontSize(14);
-            pdf.text("SD Islam Al Aziziyah", 105, 42, {
-                align: "center"
-            });
-
-            pdf.addImage(qrImage, "PNG", 55, 60, 100, 100);
-
-            pdf.setFontSize(12);
-            pdf.text("Nama: " + s.nama, 105, 180, {
-                align: "center"
-            });
-
-            pdf.text("Kelas: " + s.kelas, 105, 190, {
-                align: "center"
-            });
-
-            pdf.text("NIS: " + s.nis, 105, 200, {
-                align: "center"
-            });
-
-            pdf.setFontSize(10);
-            pdf.text("Gunakan QR Code ini untuk absensi siswa.", 105, 220, {
-                align: "center"
-            });
-
-            const namaFile = (
-                s.nama + "_" + s.kelas + "_" + s.nis
-            ).replace(/[\\/:*?"<>|]/g, "_");
-
-            const pdfBlob = pdf.output("blob");
-
-            zip.file(namaFile + ".pdf", pdfBlob);
+async function startScanner() {
+  if (!window.Html5Qrcode) {
+    message("scanMsg", "Modul pemindai QR belum termuat. Periksa koneksi internet.");
+    return;
+  }
+  if (scanner && scanner.isScanning) {
+    message("scanMsg", "Kamera sudah aktif.");
+    return;
+  }
+  try {
+    scanner = scanner || new Html5Qrcode("reader");
+    message("scanMsg", "Meminta izin kamera...");
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      async decodedText => {
+        if (scanBusy) return;
+        scanBusy = true;
+        try {
+          const prefix = "ABSENSI:";
+          if (!decodedText.startsWith(prefix)) throw new Error("QR bukan QR absensi dari aplikasi ini.");
+          const studentId = decodedText.slice(prefix.length).trim();
+          const student = students.find(s => String(s.id) === studentId);
+          if (!student) throw new Error("Siswa tidak ditemukan pada akun ini.");
+          await saveAttendance(student.id, "Hadir");
+          message("scanMsg", "Berhasil: " + student.nama + " (" + student.kelas + ") tercatat HADIR.");
+        } catch (error) {
+          message("scanMsg", error.message);
+        } finally {
+          setTimeout(() => { scanBusy = false; }, 1500);
         }
+      },
+      () => {}
+    );
+    message("scanMsg", "Kamera aktif. Arahkan QR Code siswa ke kamera.");
+  } catch (error) {
+    message("scanMsg", "Kamera gagal dibuka: " + error.message + ". Pastikan izin kamera aktif dan situs menggunakan HTTPS.");
+  }
+}
 
-        message("qrDownloadMsg", "Sedang membuat file ZIP...");
+function showQR(student) {
+  const popup = window.open("", "_blank", "width=420,height=550");
+  if (!popup) {
+    alert("Izinkan pop-up Chrome untuk mencetak QR.");
+    return;
+  }
+  const payload = "ABSENSI:" + student.id;
+  popup.document.write(`
+    <!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>QR Siswa</title></head>
+    <body style="font-family:Arial;text-align:center;padding:20px">
+      <h2>${esc(student.nama)}</h2><p>${esc(student.kelas)} · ${esc(student.nis)}</p>
+      <div id="qrcode" style="display:inline-block"></div>
+      <p>QR ABSENSI SISWA</p><button onclick="window.print()">Cetak QR</button>
+      <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
+      <script>new QRCode(document.getElementById("qrcode"),{text:${JSON.stringify(payload)},width:250,height:250});<\/script>
+    </body></html>`);
+  popup.document.close();
+}
 
-        const hasil = await zip.generateAsync({
-            type: "blob",
-            compression: "DEFLATE",
-            compressionOptions: { level: 6 }
-        });
+async function downloadAllPDF() {
+  const btn = el("downloadAllQR");
+  if (!students.length) {
+    alert("Belum ada data siswa.");
+    return;
+  }
+  if (!window.JSZip || !window.QRCode || !window.jspdf) {
+    alert("Library ZIP, QR Code, atau PDF belum termuat. Muat ulang halaman dan periksa internet.");
+    return;
+  }
 
-        const url = URL.createObjectURL(hasil);
-        const link = document.createElement("a");
+  setBusy(btn, true, "Membuat PDF...");
+  try {
+    const zip = new JSZip();
+    const { jsPDF } = window.jspdf;
 
-        link.href = url;
-        link.download = "QR_CODE_SEMUA_SISWA.zip";
+    for (let i = 0; i < students.length; i++) {
+      const s = students[i];
+      message("qrDownloadMsg", `Membuat PDF ${i + 1} dari ${students.length}...`);
 
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+      const temp = document.createElement("div");
+      temp.style.position = "fixed";
+      temp.style.left = "-10000px";
+      document.body.appendChild(temp);
 
-        setTimeout(function () {
-            URL.revokeObjectURL(url);
-        }, 10000);
+      new QRCode(temp, {
+        text: "ABSENSI:" + s.id,
+        width: 600,
+        height: 600,
+        correctLevel: QRCode.CorrectLevel.H
+      });
 
-        message(
-            "qrDownloadMsg",
-            "Berhasil! " + students.length + " file PDF QR Code sudah dibuat."
-        );
+      const canvas = temp.querySelector("canvas");
+      if (!canvas) {
+        temp.remove();
+        throw new Error("QR gagal dibuat untuk " + s.nama);
+      }
+      const qrImage = canvas.toDataURL("image/png");
+      temp.remove();
 
-    } catch (error) {
-        console.error(error);
-        alert("Download gagal: " + error.message);
-        message("qrDownloadMsg", "Download gagal.");
-    } finally {
-        btn.disabled = false;
-        btn.textContent = "Download Semua QR Code (ZIP)";
+      const pdf = new jsPDF("p", "mm", "a4");
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(18);
+      pdf.text("KARTU QR CODE ABSENSI", 105, 30, { align: "center" });
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(14);
+      pdf.text("SD Islam Al Aziziyah", 105, 42, { align: "center" });
+      pdf.addImage(qrImage, "PNG", 55, 60, 100, 100);
+      pdf.setFontSize(12);
+      pdf.text("Nama: " + String(s.nama || "-"), 105, 180, { align: "center" });
+      pdf.text("Kelas: " + String(s.kelas || "-"), 105, 190, { align: "center" });
+      pdf.text("NIS: " + String(s.nis || "-"), 105, 200, { align: "center" });
+      pdf.setFontSize(10);
+      pdf.text("Gunakan QR Code ini untuk absensi siswa.", 105, 220, { align: "center" });
+
+      const safeName = (s.nama + "_" + s.kelas + "_" + s.nis + "_" + s.id)
+        .replace(/[\\/:*?"<>|]/g, "_");
+      zip.file(safeName + ".pdf", pdf.output("blob"));
     }
+
+    message("qrDownloadMsg", "Mengemas semua PDF ke dalam ZIP...");
+    const blob = await zip.generateAsync({
+      type: "blob",
+      compression: "DEFLATE",
+      compressionOptions: { level: 5 }
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "QR_CODE_SEMUA_SISWA.pdf.zip";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+    message("qrDownloadMsg", `Berhasil! ${students.length} file PDF sudah dimasukkan ke ZIP.`);
+  } catch (error) {
+    console.error("Download PDF ZIP:", error);
+    message("qrDownloadMsg", "Download gagal: " + error.message);
+    alert("Download gagal: " + error.message);
+  } finally {
+    setBusy(btn, false, "Download Semua QR Code (PDF ZIP)");
+  }
+}
+
+// EVENT TOMBOL
+el("loginBtn").addEventListener("click", login);
+el("password").addEventListener("keydown", e => { if (e.key === "Enter") login(); });
+el("logoutBtn").addEventListener("click", logout);
+
+document.querySelectorAll(".tab").forEach(button => {
+  button.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.add("hidden"));
+    button.classList.add("active");
+    el(button.dataset.tab).classList.remove("hidden");
+    if (button.dataset.tab !== "hadir") stopScanner(true);
+  });
 });
 
+el("addStudent").addEventListener("click", async () => {
+  const btn = el("addStudent");
+  setBusy(btn, true, "Menyimpan...");
+  try {
+    await addStudent(el("nama").value.trim(), el("kelas").value.trim(), el("nis").value.trim());
+    el("nama").value = "";
+    el("kelas").value = "";
+    el("nis").value = "";
+    await loadData();
+    message("addMsg", "Siswa berhasil ditambahkan.");
+  } catch (error) {
+    message("addMsg", "Gagal menambah siswa: " + error.message);
+  } finally {
+    setBusy(btn, false, "Tambah Siswa");
+  }
+});
+
+el("importBtn").addEventListener("click", async () => {
+  const btn = el("importBtn");
+  const file = el("importFile").files[0];
+  if (!file) {
+    alert("Pilih file Excel/CSV terlebih dahulu.");
+    return;
+  }
+  if (!window.XLSX) {
+    alert("Modul Excel belum termuat. Periksa koneksi internet.");
+    return;
+  }
+
+  setBusy(btn, true, "Mengimpor...");
+  try {
+    const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+    if (!rows.length) throw new Error("File kosong.");
+
+    const normalize = v => String(v ?? "").trim().toLowerCase().replace(/[\\s._/-]+/g, "");
+    const headers = rows[0].map(normalize);
+    const findIndex = aliases => headers.findIndex(x => aliases.includes(x));
+    let nameIndex = findIndex(["nama", "namasiswa", "namalengkap", "name", "fullname"]);
+    let classIndex = findIndex(["kelas", "rombel", "class"]);
+    let nisIndex = findIndex(["nis", "nisn", "id", "nisid", "nomorinduk", "nomorinduksiswa"]);
+    let start = 0;
+
+    if (nameIndex >= 0 || classIndex >= 0 || nisIndex >= 0) {
+      if (nameIndex < 0) nameIndex = 0;
+      if (classIndex < 0) classIndex = 1;
+      if (nisIndex < 0) nisIndex = 2;
+      start = 1;
+    } else {
+      nameIndex = 0; classIndex = 1; nisIndex = 2;
+    }
+
+    let added = 0, skipped = 0;
+    for (let i = start; i < rows.length; i++) {
+      const row = rows[i];
+      const name = String(row[nameIndex] ?? "").trim();
+      const klass = String(row[classIndex] ?? "").trim();
+      const nis = String(row[nisIndex] ?? "").trim();
+      if (!name || !klass || !nis) { skipped++; continue; }
+
+      const { error } = await client.from("students").insert({
+        teacher_id: user.id, nama: name, kelas: klass, nis: nis
+      });
+      if (error) {
+        if (error.code === "23505") skipped++;
+        else throw error;
+      } else added++;
+      message("importMsg", `Memproses baris ${i + 1}... ${added} ditambahkan.`);
+    }
+
+    await loadData();
+    message("importMsg", `${added} siswa ditambahkan; ${skipped} baris duplikat/tidak lengkap dilewati.`);
+    el("importFile").value = "";
+  } catch (error) {
+    alert("Impor gagal: " + error.message);
+    message("importMsg", "Impor gagal: " + error.message);
+  } finally {
+    setBusy(btn, false, "Impor Data Siswa");
+  }
+});
+
+el("studentList").addEventListener("click", async event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const student = students.find(s => String(s.id) === button.dataset.id);
+  if (!student) return;
+
+  if (button.dataset.action === "qr") showQR(student);
+
+  if (button.dataset.action === "delete") {
+    if (!confirm("Hapus siswa " + student.nama + "?")) return;
+    button.disabled = true;
+    const { error } = await client.from("students").delete().eq("id", student.id);
+    if (error) {
+      alert("Gagal menghapus siswa: " + error.message);
+      button.disabled = false;
+    } else {
+      await loadData();
+    }
+  }
+});
+
+el("downloadAllQR").addEventListener("click", downloadAllPDF);
+
+el("manualSave").addEventListener("click", async () => {
+  const btn = el("manualSave");
+  setBusy(btn, true, "Menyimpan...");
+  try {
+    const student = await saveAttendance(el("manualStudent").value, el("manualStatus").value);
+    message("manualMsg", `${student.nama} berhasil dicatat: ${el("manualStatus").value}.`);
+  } catch (error) {
+    message("manualMsg", "Gagal menyimpan: " + error.message);
+  } finally {
+    setBusy(btn, false, "Simpan Kehadiran");
+  }
+});
+
+el("startScan").addEventListener("click", startScanner);
+el("stopScan").addEventListener("click", () => stopScanner());
+
+el("filterBtn").addEventListener("click", renderRecords);
+
+el("exportBtn").addEventListener("click", () => {
+  renderRecords();
+  if (!visibleRecords.length) {
+    alert("Tidak ada data absensi untuk diunduh.");
+    return;
+  }
+  const rows = [["No", "Nama", "Kelas", "NIS", "Status", "Tanggal"]];
+  visibleRecords.forEach((r, i) => {
+    const s = relationStudent(r);
+    rows.push([i + 1, s.nama || "", s.kelas || "", s.nis || "", r.status || "", r.tanggal || ""]);
+  });
+  const csv = rows.map(row => row.map(value =>
+    '"' + String(value).replace(/"/g, '""') + '"'
+  ).join(",")).join("\r\n");
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "Rekap_Absensi_" + (el("filterDate").value || today()) + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+});
+
+// TANGGAL DEFAULT
+el("filterDate").value = today();
+
+// PULIHKAN SESI LOGIN JIKA MASIH AKTIF
+client.auth.getSession().then(async ({ data, error }) => {
+  if (error) {
+    message("loginMsg", "Gagal memeriksa sesi: " + error.message);
+    return;
+  }
+  if (data.session) {
+    user = data.session.user;
+    await showApp();
+  }
+});
 </script>
-
 </body>
 </html>
