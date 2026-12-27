@@ -701,110 +701,154 @@ async function makeQRCodeCanvas(payload){
   }
 }
 
-async function downloadAllPDF(){
-  checkLogin();
 
-  const selectedClass = el("qrClass").value;
+async function downloadAllPDF() {
+  const classSelect = document.getElementById("qrClass");
+  const selectedClass = classSelect.value;
 
-  if(!selectedClass){
-    alert("Silakan pilih kelas terlebih dahulu.");
+  if (!selectedClass) {
+    alert("Silakan pilih kelas terlebih dahulu!");
     return;
   }
 
-  const classStudents = students.filter(s=>
-    String(s.kelas).trim()===selectedClass
-  );
+  const { data: students, error } = await supabase
+    .from("students")
+    .select("id, nama, kelas, nis")
+    .eq("kelas", selectedClass)
+    .order("nama", { ascending: true });
 
-  if(!classStudents.length){
-    alert("Belum ada siswa di kelas "+selectedClass+".");
+  if (error) {
+    alert("Gagal mengambil data siswa: " + error.message);
     return;
   }
 
-  if(!window.jspdf || !window.JSZip || !window.QRCode){
-    alert("Library PDF, ZIP, atau QR Code belum dimuat. Periksa koneksi internet.");
+  if (!students || students.length === 0) {
+    alert("Belum ada siswa di kelas " + selectedClass);
     return;
   }
 
-  const button = el("downloadAllQR");
-  setBusy(button,true,"Sedang membuat QR...");
+  if (!window.jspdf || !window.QRCode) {
+    alert("Library PDF atau QR Code belum berhasil dimuat. Periksa koneksi internet.");
+    return;
+  }
 
-  try{
-    const zip = new JSZip();
-    const {jsPDF} = window.jspdf;
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF("p", "mm", "a4");
 
-    for(let i=0;i<classStudents.length;i++){
-      const s = classStudents[i];
+  const pageWidth = 210;
+  const pageHeight = 297;
 
-      button.textContent =
-        "Membuat QR "+(i+1)+"/"+classStudents.length;
+  const columns = 2;
+  const rows = 3;
+  const perPage = columns * rows;
 
-      const qrImage = await makeQRCodeCanvas(
-        "ABSENSI:"+s.id
-      );
+  const marginX = 12;
+  const marginY = 15;
+  const cellWidth = (pageWidth - marginX * 2) / columns;
+  const cellHeight = (pageHeight - marginY * 2) / rows;
 
-      const pdf = new jsPDF({
-        orientation:"portrait",
-        unit:"mm",
-        format:"a4"
+  const qrSize = 42;
+
+  function makeQR(text) {
+    return new Promise((resolve, reject) => {
+      const container = document.createElement("div");
+
+      new QRCode(container, {
+        text: text,
+        width: 300,
+        height: 300,
+        correctLevel: QRCode.CorrectLevel.H
       });
 
-      pdf.setFont("helvetica","bold");
-      pdf.setFontSize(19);
-      pdf.text("SD ISLAM AL AZIZIYAH",105,30,{align:"center"});
+      setTimeout(() => {
+        const canvas = container.querySelector("canvas");
+        const img = container.querySelector("img");
 
-      pdf.setFont("helvetica","normal");
-      pdf.setFontSize(16);
-      pdf.text(String(s.nama),105,55,{align:"center"});
+        if (canvas) {
+          resolve(canvas.toDataURL("image/png"));
+        } else if (img && img.src) {
+          resolve(img.src);
+        } else {
+          reject(new Error("QR Code gagal dibuat."));
+        }
+      }, 150);
+    });
+  }
 
-      pdf.setFontSize(13);
-      pdf.text("Kelas: "+String(s.kelas),105,67,{align:"center"});
-      pdf.text("NIS: "+String(s.nis),105,77,{align:"center"});
+  try {
+    for (let i = 0; i < students.length; i++) {
+      const student = students[i];
 
-      pdf.addImage(qrImage,"PNG",55,90,100,100);
+      if (i > 0 && i % perPage === 0) {
+        pdf.addPage();
+      }
 
-      pdf.setFontSize(11);
-      pdf.text("QR CODE ABSENSI SISWA",105,205,{align:"center"});
+      const indexOnPage = i % perPage;
+      const col = indexOnPage % columns;
+      const row = Math.floor(indexOnPage / columns);
 
-      const safeName = (
-        s.nama+"_"+s.kelas+"_"+s.nis
-      ).replace(/[\\/:*?"<>|]/g,"_");
+      const x = marginX + col * cellWidth;
+      const y = marginY + row * cellHeight;
 
-      zip.file(safeName+".pdf",pdf.output("blob"));
+      const qrData = "ABSENSI:" + student.id;
+      const qrImage = await makeQR(qrData);
+
+      const qrX = x + (cellWidth - qrSize) / 2;
+      const qrY = y + 8;
+
+      pdf.setDrawColor(180);
+      pdf.roundedRect(
+        x + 3,
+        y + 3,
+        cellWidth - 6,
+        cellHeight - 6,
+        3,
+        3
+      );
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(12);
+      pdf.text("SD ISLAM AL AZIZIYAH", x + cellWidth / 2, y + 11, {
+        align: "center"
+      });
+
+      pdf.addImage(qrImage, "PNG", qrX, qrY + 5, qrSize, qrSize);
+
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(10);
+      pdf.text(
+        String(student.nama || "-"),
+        x + cellWidth / 2,
+        qrY + qrSize + 12,
+        { align: "center", maxWidth: cellWidth - 12 }
+      );
+
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.text(
+        "Kelas: " + (student.kelas || "-"),
+        x + cellWidth / 2,
+        qrY + qrSize + 19,
+        { align: "center" }
+      );
+
+      pdf.text(
+        "NIS: " + (student.nis || "-"),
+        x + cellWidth / 2,
+        qrY + qrSize + 25,
+        { align: "center" }
+      );
     }
 
-    button.textContent = "Mengompres file ZIP...";
+    pdf.save("QR_KELAS_" + selectedClass.replace(/[^a-zA-Z0-9_-]/g, "_") + ".pdf");
 
-    const blob = await zip.generateAsync({
-      type:"blob",
-      compression:"DEFLATE",
-      compressionOptions:{level:6}
-    });
+    alert("Berhasil! QR Code kelas " + selectedClass + " berhasil diunduh.");
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-
-    a.href = url;
-    a.download = "QR_KELAS_"+selectedClass+".zip";
-
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-
-    setTimeout(()=>URL.revokeObjectURL(url),10000);
-
-    alert(
-      "Berhasil mengunduh "+classStudents.length+
-      " QR Code siswa kelas "+selectedClass+"."
-    );
-
-  }catch(error){
+  } catch (error) {
     console.error(error);
-    alert("Gagal membuat QR: "+error.message);
-  }finally{
-    setBusy(button,false);
+    alert("Gagal membuat PDF QR Code: " + error.message);
   }
 }
-
 /* =================================
    IMPOR EXCEL
 ================================= */
