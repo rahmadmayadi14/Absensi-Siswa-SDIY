@@ -70,8 +70,8 @@ label{font-weight:bold;font-size:14px}.muted{color:#64748b;font-size:13px}.hidde
 <div class="card">
 <h3>Daftar Siswa</h3>
 
-<button id="downloadAllQR" class="green">
-Download Semua QR Code (ZIP)
+<button type="button" id="downloadAllQR" class="green">
+  Download Semua QR Code (ZIP)
 </button>
 
 <div id="studentList">Memuat...</div>
@@ -88,74 +88,83 @@ Download Semua QR Code (ZIP)
 <div class="card muted">Data tersimpan online di Supabase. Setiap guru hanya dapat mengakses data miliknya sendiri.</div>
 </section>
 </main>
- el("downloadAllQR").addEventListener("click",async()=>{
+document.addEventListener("click", async function(e) {
 
- if(!students.length){
-  alert("Belum ada data siswa.");
-  return;
- }
+ if(e.target.closest("#downloadAllQR")) {
 
- if(!window.JSZip){
-  alert("Library ZIP belum berhasil dimuat.");
-  return;
- }
+  const btn = el("downloadAllQR");
 
- const btn=el("downloadAllQR");
- const zip=new JSZip();
-
- btn.disabled=true;
-
- try{
-
-  for(let i=0;i<students.length;i++){
-
-   const s=students[i];
-
-   message("qrDownloadMsg",
-    `Mengunduh QR ${i+1} dari ${students.length}: ${s.nama}`
-   );
-
-   const payload="ABSENSI:"+s.id;
-
-   const url="https://api.qrserver.com/v1/create-qr-code/?size=500x500&data="+encodeURIComponent(payload);
-
-   const response=await fetch(url);
-
-   if(!response.ok){
-    throw Error("Gagal membuat QR untuk "+s.nama);
-   }
-
-   const blob=await response.blob();
-
-   const namaFile=String(s.nama+"_"+s.kelas+"_"+s.nis)
-    .replace(/[\\/:*?"<>|]/g,"_");
-
-   zip.file(namaFile+".png",blob);
+  if(!students.length) {
+   alert("Data siswa belum tersedia. Silakan muat ulang data.");
+   return;
   }
 
-  message("qrDownloadMsg","Sedang membuat file ZIP...");
+  if(typeof JSZip === "undefined") {
+   alert("Library ZIP belum dimuat. Periksa koneksi internet.");
+   return;
+  }
 
-  const content=await zip.generateAsync({type:"blob"});
+  btn.disabled = true;
+  btn.textContent = "Sedang Mengunduh...";
 
-  const link=document.createElement("a");
-  const objectURL=URL.createObjectURL(content);
+  try {
 
-  link.href=objectURL;
-  link.download="Semua_QR_Code_Siswa.zip";
-  link.click();
+   const zip = new JSZip();
 
-  setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
+   for(let i = 0; i < students.length; i++) {
 
-  message("qrDownloadMsg","Semua QR Code berhasil diunduh.");
+    const s = students[i];
 
- }catch(error){
+    message("qrDownloadMsg",
+      "Memproses QR " + (i+1) + " dari " + students.length
+    );
 
-  alert("Gagal mengunduh QR: "+error.message);
+    const qrURL =
+      "https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=" +
+      encodeURIComponent("ABSENSI:" + s.id);
 
- }finally{
+    const response = await fetch(qrURL);
 
-  btn.disabled=false;
+    if(!response.ok) {
+      throw new Error("Gagal membuat QR: " + s.nama);
+    }
 
+    const blob = await response.blob();
+
+    const filename = (s.nama + "_" + s.kelas + "_" + s.nis)
+      .replace(/[\\/:*?"<>|]/g, "_");
+
+    zip.file(filename + ".png", blob);
+   }
+
+   message("qrDownloadMsg", "Membuat file ZIP...");
+
+   const hasil = await zip.generateAsync({type:"blob"});
+
+   const url = URL.createObjectURL(hasil);
+   const link = document.createElement("a");
+
+   link.href = url;
+   link.download = "QR_CODE_SEMUA_SISWA.zip";
+
+   document.body.appendChild(link);
+   link.click();
+   link.remove();
+
+   setTimeout(() => URL.revokeObjectURL(url), 3000);
+
+   message("qrDownloadMsg", "Download QR Code selesai.");
+
+  } catch(error) {
+
+   alert("Download gagal: " + error.message);
+
+  } finally {
+
+   btn.disabled = false;
+   btn.textContent = "Download Semua QR Code (ZIP)";
+
+  }
  }
 
 });
