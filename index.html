@@ -382,7 +382,114 @@ nis:nis
 if(error)throw error;
 }
 
-el("addStudent").addEventListener("click",async()=>{
+
+el("downloadAllQR").addEventListener("click", async function () {
+    const btn = el("downloadAllQR");
+
+    if (!students.length) {
+        alert("Belum ada data siswa.");
+        return;
+    }
+
+    if (typeof JSZip === "undefined") {
+        alert("JSZip belum berhasil dimuat.");
+        return;
+    }
+
+    if (typeof QRCode === "undefined") {
+        alert("Library QR Code belum berhasil dimuat.");
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = "Membuat ZIP...";
+
+    try {
+        const zip = new JSZip();
+
+        for (let i = 0; i < students.length; i++) {
+            const s = students[i];
+
+            message(
+                "qrDownloadMsg",
+                "Membuat QR " + (i + 1) + " dari " + students.length
+            );
+
+            const temp = document.createElement("div");
+            document.body.appendChild(temp);
+
+            new QRCode(temp, {
+                text: "ABSENSI:" + s.id,
+                width: 500,
+                height: 500,
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            const img = temp.querySelector("img");
+            const canvas = temp.querySelector("canvas");
+
+            let dataURL = "";
+
+            if (img && img.src) {
+                dataURL = img.src;
+            } else if (canvas) {
+                dataURL = canvas.toDataURL("image/png");
+            }
+
+            temp.remove();
+
+            if (!dataURL) {
+                throw new Error("QR gagal dibuat: " + s.nama);
+            }
+
+            const base64 = dataURL.split(",")[1];
+
+            const namaFile = (
+                s.nama + "_" + s.kelas + "_" + s.nis
+            ).replace(/[\\/:*?"<>|]/g, "_");
+
+            zip.file(namaFile + ".png", base64, {
+                base64: true
+            });
+        }
+
+        message("qrDownloadMsg", "Sedang membuat file ZIP...");
+
+        const hasil = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: { level: 6 }
+        });
+
+        const url = URL.createObjectURL(hasil);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "QR_CODE_SEMUA_SISWA.zip";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 10000);
+
+        message(
+            "qrDownloadMsg",
+            "Berhasil! " + students.length + " QR Code sudah dibuat."
+        );
+
+    } catch (error) {
+        console.error(error);
+        alert("Download gagal: " + error.message);
+        message("qrDownloadMsg", "Download gagal.");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Download Semua QR Code (ZIP)";
+    }
+});
+
 
 try{
 
