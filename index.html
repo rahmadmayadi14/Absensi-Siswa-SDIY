@@ -88,6 +88,77 @@ Download Semua QR Code (ZIP)
 <div class="card muted">Data tersimpan online di Supabase. Setiap guru hanya dapat mengakses data miliknya sendiri.</div>
 </section>
 </main>
+ el("downloadAllQR").addEventListener("click",async()=>{
+
+ if(!students.length){
+  alert("Belum ada data siswa.");
+  return;
+ }
+
+ if(!window.JSZip){
+  alert("Library ZIP belum berhasil dimuat.");
+  return;
+ }
+
+ const btn=el("downloadAllQR");
+ const zip=new JSZip();
+
+ btn.disabled=true;
+
+ try{
+
+  for(let i=0;i<students.length;i++){
+
+   const s=students[i];
+
+   message("qrDownloadMsg",
+    `Mengunduh QR ${i+1} dari ${students.length}: ${s.nama}`
+   );
+
+   const payload="ABSENSI:"+s.id;
+
+   const url="https://api.qrserver.com/v1/create-qr-code/?size=500x500&data="+encodeURIComponent(payload);
+
+   const response=await fetch(url);
+
+   if(!response.ok){
+    throw Error("Gagal membuat QR untuk "+s.nama);
+   }
+
+   const blob=await response.blob();
+
+   const namaFile=String(s.nama+"_"+s.kelas+"_"+s.nis)
+    .replace(/[\\/:*?"<>|]/g,"_");
+
+   zip.file(namaFile+".png",blob);
+  }
+
+  message("qrDownloadMsg","Sedang membuat file ZIP...");
+
+  const content=await zip.generateAsync({type:"blob"});
+
+  const link=document.createElement("a");
+  const objectURL=URL.createObjectURL(content);
+
+  link.href=objectURL;
+  link.download="Semua_QR_Code_Siswa.zip";
+  link.click();
+
+  setTimeout(()=>URL.revokeObjectURL(objectURL),1000);
+
+  message("qrDownloadMsg","Semua QR Code berhasil diunduh.");
+
+ }catch(error){
+
+  alert("Gagal mengunduh QR: "+error.message);
+
+ }finally{
+
+  btn.disabled=false;
+
+ }
+
+});
 <script>
 const SUPABASE_URL="https://bsepwibzsvnpwpiojega.supabase.co";
 const SUPABASE_KEY="sb_publishable_W43EBQftRne-NkmZIcDjJA_KauGz-CA";
