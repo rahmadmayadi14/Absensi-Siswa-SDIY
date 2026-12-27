@@ -12,6 +12,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <style>
 *{box-sizing:border-box}
@@ -674,281 +675,133 @@ height:250
 w.document.close();
 }
 
-el("downloadAllQR").addEventListener("click",async()=>{
+el("downloadAllQR").addEventListener("click", async function () {
+    const btn = el("downloadAllQR");
+
+    if (!students.length) {
+        alert("Belum ada data siswa.");
+        return;
+    }
 
-const btn=el("downloadAllQR");
+    if (typeof JSZip === "undefined" ||
+        typeof QRCode === "undefined" ||
+        typeof window.jspdf === "undefined") {
+        alert("Library ZIP, QR Code, atau PDF belum berhasil dimuat.");
+        return;
+    }
 
-if(!students.length){
-alert("Belum ada data siswa.");
-return;
-}
-
-if(typeof JSZip==="undefined"||typeof QRCode==="undefined"){
-alert("Library QR atau ZIP belum termuat. Periksa koneksi internet.");
-return;
-}
-
-btn.disabled=true;
-btn.textContent="Memproses QR Code...";
-
-try{
-
-const zip=new JSZip();
-
-for(let i=0;i<students.length;i++){
-
-const s=students[i];
-
-message(
-"qrDownloadMsg",
-"Membuat QR "+(i+1)+" dari "+students.length+" - "+s.nama
-);
-
-const temp=document.createElement("div");
-
-temp.style.position="absolute";
-temp.style.left="-10000px";
-
-document.body.appendChild(temp);
-
-new QRCode(temp,{
-text:"ABSENSI:"+s.id,
-width:500,
-height:500,
-correctLevel:QRCode.CorrectLevel.H
-});
-
-const canvas=temp.querySelector("canvas");
-
-if(!canvas){
-document.body.removeChild(temp);
-throw Error("QR gagal dibuat untuk "+s.nama);
-}
-
-const blob=await new Promise(resolve=>{
-canvas.toBlob(resolve,"image/png");
-});
-
-document.body.removeChild(temp);
-
-if(!blob){
-throw Error("Gagal menyimpan QR "+s.nama);
-}
-
-const namaFile=(s.nama+"_"+s.kelas+"_"+s.nis)
-.replace(/[\\/:*?"<>|]/g,"_");
-
-zip.file(namaFile+".png",blob);
-
-}
-
-message("qrDownloadMsg","Sedang membuat file ZIP...");
-
-const hasil=await zip.generateAsync({type:"blob"});
-
-const url=URL.createObjectURL(hasil);
-const link=document.createElement("a");
-
-link.href=url;
-link.download="QR_CODE_SEMUA_SISWA.zip";
-
-document.body.appendChild(link);
-link.click();
-link.remove();
-
-setTimeout(()=>URL.revokeObjectURL(url),5000);
-
-message(
-"qrDownloadMsg",
-"Berhasil! "+students.length+" QR Code telah dibuat."
-);
-
-}catch(error){
-
-alert("Gagal mengunduh QR: "+error.message);
-message("qrDownloadMsg","Proses download gagal.");
-
-}finally{
-
-btn.disabled=false;
-btn.textContent="Download Semua QR Code (ZIP)";
-
-}
-
-});
-
-async function record(studentId,status="Hadir"){
-
-const s=students.find(x=>String(x.id)===String(studentId));
-
-if(!s)return "Siswa tidak ditemukan.";
-
-const date=today();
-
-if(records.some(r=>
-String(r.student_id)===String(studentId)&&r.tanggal===date
-)){
-return s.nama+" sudah tercatat hari ini.";
-}
-
-const {error}=await client.from("attendance").insert({
-teacher_id:user.id,
-student_id:studentId,
-tanggal:date,
-status:status
-});
-
-if(error)return "Gagal menyimpan: "+error.message;
-
-await loadData();
-
-return "Berhasil mencatat "+s.nama+" - "+status;
-
-}
-
-el("manualSave").addEventListener("click",async()=>{
-
-const id=el("manualStudent").value;
-
-if(!id){
-alert("Pilih siswa.");
-return;
-}
-
-alert(await record(id,el("manualStatus").value));
-
-});
-
-el("startScan").addEventListener("click",async()=>{
-
-if(!window.Html5Qrcode){
-alert("Modul kamera gagal dimuat.");
-return;
-}
-
-try{
-
-if(!scanner){
-scanner=new Html5Qrcode("reader");
-}
-
-if(scanner.isScanning)return;
-
-await scanner.start(
-{facingMode:"environment"},
-{fps:10,qrbox:{width:230,height:230}},
-async decoded=>{
-
-if(scanBusy)return;
-
-scanBusy=true;
-
-try{
-
-if(decoded.startsWith("ABSENSI:")){
-message("scanMsg",await record(decoded.slice(8)));
-}else{
-message("scanMsg","QR tidak dikenali.");
-}
-
-}catch(e){
-message("scanMsg","Terjadi kesalahan: "+e.message);
-}finally{
-setTimeout(()=>{scanBusy=false;},1500);
-}
-
-},
-()=>{}
-);
-
-message("scanMsg","Kamera aktif.");
-
-}catch(e){
-message("scanMsg","Kamera gagal dibuka: "+e);
-}
-
-});
-
-el("stopScan").addEventListener("click",async()=>{
-
-if(scanner&&scanner.isScanning){
-await scanner.stop();
-message("scanMsg","Kamera dihentikan.");
-}
-
-});
-
-function renderRecords(){
-
-const date=el("filterDate").value||today();
-const klass=el("filterClass").value;
-
-const rows=records.filter(r=>
-r.tanggal===date&&
-(!klass||r.students?.kelas===klass)
-);
-
-el("attendanceList").innerHTML=rows.length
-?'<table><thead><tr><th>Nama</th><th>Kelas</th><th>Waktu</th><th>Status</th></tr></thead><tbody>'+
-rows.map(r=>`
-<tr>
-<td>${esc(r.students?.nama||"")}</td>
-<td>${esc(r.students?.kelas||"")}</td>
-<td>${esc(r.waktu||"-")}</td>
-<td>${esc(r.status)}</td>
-</tr>
-`).join("")+
-'</tbody></table>'
-:'<p class="muted">Belum ada catatan pada tanggal ini.</p>';
-
-}
-
-el("filterBtn").addEventListener("click",renderRecords);
-
-el("filterDate").addEventListener("change",renderRecords);
-el("filterClass").addEventListener("change",renderRecords);
-
-el("exportBtn").addEventListener("click",()=>{
-
-const date=el("filterDate").value||today();
-const klass=el("filterClass").value;
-
-const rows=records.filter(r=>
-r.tanggal===date&&
-(!klass||r.students?.kelas===klass)
-);
-
-const data=[
-["Tanggal","Waktu","Nama","Kelas","Status"],
-...rows.map(r=>[
-r.tanggal,
-r.waktu||"",
-r.students?.nama||"",
-r.students?.kelas||"",
-r.status
-])
-];
-
-const csv=data.map(row=>
-row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")
-).join("\n");
-
-const blob=new Blob(["\ufeff"+csv],{
-type:"text/csv;charset=utf-8"
-});
-
-const url=URL.createObjectURL(blob);
-const a=document.createElement("a");
-
-a.href=url;
-a.download="rekap-absensi-"+date+".csv";
-
-document.body.appendChild(a);
-a.click();
-a.remove();
-
-URL.revokeObjectURL(url);
-
+    btn.disabled = true;
+    btn.textContent = "Membuat PDF...";
+
+    try {
+        const zip = new JSZip();
+        const { jsPDF } = window.jspdf;
+
+        for (let i = 0; i < students.length; i++) {
+            const s = students[i];
+
+            message(
+                "qrDownloadMsg",
+                "Membuat PDF " + (i + 1) + " dari " + students.length
+            );
+
+            const temp = document.createElement("div");
+            document.body.appendChild(temp);
+
+            new QRCode(temp, {
+                text: "ABSENSI:" + s.id,
+                width: 500,
+                height: 500,
+                correctLevel: QRCode.CorrectLevel.H
+            });
+
+            const canvas = temp.querySelector("canvas");
+
+            if (!canvas) {
+                temp.remove();
+                throw new Error("QR gagal dibuat: " + s.nama);
+            }
+
+            const qrImage = canvas.toDataURL("image/png");
+            temp.remove();
+
+            // Membuat PDF ukuran A4
+            const pdf = new jsPDF("p", "mm", "a4");
+
+            pdf.setFontSize(18);
+            pdf.text("KARTU QR CODE ABSENSI", 105, 30, {
+                align: "center"
+            });
+
+            pdf.setFontSize(14);
+            pdf.text("SD Islam Al Aziziyah", 105, 42, {
+                align: "center"
+            });
+
+            pdf.addImage(qrImage, "PNG", 55, 60, 100, 100);
+
+            pdf.setFontSize(12);
+            pdf.text("Nama: " + s.nama, 105, 180, {
+                align: "center"
+            });
+
+            pdf.text("Kelas: " + s.kelas, 105, 190, {
+                align: "center"
+            });
+
+            pdf.text("NIS: " + s.nis, 105, 200, {
+                align: "center"
+            });
+
+            pdf.setFontSize(10);
+            pdf.text("Gunakan QR Code ini untuk absensi siswa.", 105, 220, {
+                align: "center"
+            });
+
+            const namaFile = (
+                s.nama + "_" + s.kelas + "_" + s.nis
+            ).replace(/[\\/:*?"<>|]/g, "_");
+
+            const pdfBlob = pdf.output("blob");
+
+            zip.file(namaFile + ".pdf", pdfBlob);
+        }
+
+        message("qrDownloadMsg", "Sedang membuat file ZIP...");
+
+        const hasil = await zip.generateAsync({
+            type: "blob",
+            compression: "DEFLATE",
+            compressionOptions: { level: 6 }
+        });
+
+        const url = URL.createObjectURL(hasil);
+        const link = document.createElement("a");
+
+        link.href = url;
+        link.download = "QR_CODE_SEMUA_SISWA.zip";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        setTimeout(function () {
+            URL.revokeObjectURL(url);
+        }, 10000);
+
+        message(
+            "qrDownloadMsg",
+            "Berhasil! " + students.length + " file PDF QR Code sudah dibuat."
+        );
+
+    } catch (error) {
+        console.error(error);
+        alert("Download gagal: " + error.message);
+        message("qrDownloadMsg", "Download gagal.");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Download Semua QR Code (ZIP)";
+    }
 });
 
 </script>
