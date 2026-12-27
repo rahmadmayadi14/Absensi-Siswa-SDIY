@@ -485,82 +485,113 @@ function showQR(id){
 }
 
 /* DOWNLOAD SEMUA QR DALAM ZIP PDF */
+
 async function downloadAllPDF(){
-  if(!students.length){
-    alert("Belum ada data siswa.");
+  const selectedClass = el("qrClass").value;
+
+  if(!selectedClass){
+    alert("Silakan pilih kelas terlebih dahulu.");
     return;
   }
 
-  if(!window.jspdf || !window.JSZip){
-    alert("Library PDF atau ZIP belum berhasil dimuat. Periksa koneksi internet.");
+  const classStudents = students.filter(
+    s => String(s.kelas).trim() === selectedClass
+  );
+
+  if(!classStudents.length){
+    alert("Belum ada siswa di kelas " + selectedClass);
+    return;
+  }
+
+  if(!window.jspdf || !window.JSZip || !window.QRCode){
+    alert("Library PDF, ZIP, atau QR Code belum dimuat.");
     return;
   }
 
   const button = el("downloadAllQR");
   button.disabled = true;
-  button.textContent = "Sedang membuat PDF...";
+  button.textContent = "Sedang membuat QR...";
 
   try{
     const zip = new JSZip();
     const {jsPDF} = window.jspdf;
 
-    for(let i=0;i<students.length;i++){
-      const s = students[i];
+    for(const s of classStudents){
       const pdf = new jsPDF();
 
-      const qrCanvas = document.createElement("div");
-      qrCanvas.style.position = "fixed";
-      qrCanvas.style.left = "-9999px";
-      document.body.appendChild(qrCanvas);
+      const qrContainer = document.createElement("div");
+      qrContainer.style.position = "fixed";
+      qrContainer.style.left = "-9999px";
+      document.body.appendChild(qrContainer);
 
-      const qr = new QRCode(qrCanvas,{
+      new QRCode(qrContainer,{
         text:"ABSENSI:" + s.id,
         width:300,
         height:300
       });
 
-      await new Promise(resolve=>setTimeout(resolve,100));
+      await new Promise(resolve => setTimeout(resolve,150));
 
-      const img = qrCanvas.querySelector("canvas");
-      if(!img){
-        document.body.removeChild(qrCanvas);
+      const canvas = qrContainer.querySelector("canvas");
+
+      if(!canvas){
+        qrContainer.remove();
         throw new Error("QR gagal dibuat untuk " + s.nama);
       }
 
       pdf.setFontSize(18);
       pdf.text("SD ISLAM AL AZIZIYAH",105,25,{align:"center"});
+
       pdf.setFontSize(14);
-      pdf.text(String(s.nama),105,42,{align:"center"});
+      pdf.text(String(s.nama),105,45,{align:"center"});
+
       pdf.setFontSize(12);
-      pdf.text("Kelas: " + String(s.kelas),105,52,{align:"center"});
-      pdf.text("NIS: " + String(s.nis),105,62,{align:"center"});
-      pdf.addImage(img.toDataURL("image/png"),"PNG",55,75,100,100);
+      pdf.text("Kelas: " + String(s.kelas),105,55,{align:"center"});
+      pdf.text("NIS: " + String(s.nis),105,65,{align:"center"});
+
+      pdf.addImage(
+        canvas.toDataURL("image/png"),
+        "PNG",55,75,100,100
+      );
+
       pdf.setFontSize(10);
       pdf.text("QR CODE ABSENSI SISWA",105,190,{align:"center"});
 
-      const safeName = (s.nama + "_" + s.kelas + "_" + s.nis + "_" + s.id)
-        .replace(/[\\\/:*?"<>|]/g,"_");
+      const safeName = (
+        s.nama + "_" + s.kelas + "_" + s.nis
+      ).replace(/[\\\/:*?"<>|]/g,"_");
 
       zip.file(safeName + ".pdf",pdf.output("blob"));
-      document.body.removeChild(qrCanvas);
+
+      qrContainer.remove();
     }
 
     const blob = await zip.generateAsync({type:"blob"});
     const url = URL.createObjectURL(blob);
+
     const a = document.createElement("a");
     a.href = url;
-    a.download = "QR_Siswa_SD_Al_Aziziyah.zip";
+    a.download = "QR_KELAS_" + selectedClass + ".zip";
+    document.body.appendChild(a);
     a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),3000);
+    a.remove();
 
-    alert("Semua QR berhasil dibuat dan diunduh.");
+    setTimeout(() => URL.revokeObjectURL(url),3000);
+
+    alert(
+      "Berhasil! " + classStudents.length +
+      " QR siswa kelas " + selectedClass +
+      " sudah diunduh."
+    );
+
   }catch(error){
-    alert("Gagal membuat QR ZIP: " + error.message);
+    alert("Gagal membuat QR: " + error.message);
   }finally{
     button.disabled = false;
-    button.textContent = "Download Semua QR (ZIP PDF)";
+    button.textContent = "Download QR Per Kelas (ZIP PDF)";
   }
 }
+
 
 /* IMPOR EXCEL */
 async function importExcel(){
