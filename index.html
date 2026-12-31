@@ -124,7 +124,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 
 <div class="card">
 <h3>Impor Data Siswa dari Excel</h3>
-<p class="small">Gunakan kolom Nama, Kelas, dan NIS.</p>
+<p class="small">Gunakan kolom Nama, Kelas, dan NIS. Format .xlsx, .xls, atau .csv.</p>
 <input type="file" id="excelFile" accept=".xlsx,.xls,.csv">
 <button id="importBtn">Impor Data</button>
 </div>
@@ -250,7 +250,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <script>
 "use strict";
 
-/* KONFIGURASI SUPABASE - TETAP MENGGUNAKAN DATABASE LAMA */
+/* KONFIGURASI SUPABASE - DATABASE LAMA */
 const SUPABASE_URL="https://eupamluxdwccgrwwiyuz.supabase.co";
 const SUPABASE_KEY="sb_publishable_xLMLFUlY79BhAQfiA2h8Vg_aBEUutxZ";
 
@@ -267,7 +267,9 @@ const client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{
  }
 });
 
-let currentUser=null,currentProfile=null;
+let currentUser=null;
+let currentProfile=null;
+let teacherId=null;
 let students=[],todayRecords=[],reportRows=[],monthlyRows=[],taskRows=[];
 let html5QrCode=null,scannerRunning=false,scannerStarting=false;
 let scanProcessing=false,lastScanned="",lastScanTime=0;
@@ -276,7 +278,7 @@ const el=id=>document.getElementById(id);
 const CLASSES=[];
 
 for(let i=1;i<=6;i++){
- for(let c of ["A","B","C"])CLASSES.push(i+c);
+ for(const c of ["A","B","C"])CLASSES.push(i+c);
 }
 
 function fillClassSelects(){
@@ -345,7 +347,52 @@ function checkLogin(){
  if(!currentUser)throw new Error("Silakan login kembali.");
 }
 
-/* LOGIN GURU */
+/*
+ * MEMASTIKAN PROFIL GURU
+ * Asumsi relasi students.teacher_id mengarah ke profiles.id.
+ */
+async function ensureTeacherProfile(){
+ checkLogin();
+
+ const {data,error}=await client.from("profiles")
+  .select("id,nama")
+  .eq("id",currentUser.id)
+  .maybeSingle();
+
+ if(error)throw new Error("Gagal memeriksa profil guru: "+error.message);
+
+ if(data){
+  currentProfile=data;
+  teacherId=data.id;
+  return data;
+ }
+
+ const metadata=currentUser.user_metadata||{};
+ const nama=metadata.full_name||metadata.name||metadata.nama||
+  currentUser.email||"Guru";
+
+ const {data:created,error:createError}=await client.from("profiles")
+  .upsert({
+   id:currentUser.id,
+   nama:nama
+  },{onConflict:"id"})
+  .select("id,nama")
+  .single();
+
+ if(createError){
+  throw new Error(
+   "Profil guru belum tersedia dan tidak dapat dibuat: "+
+   createError.message+
+   ". Pastikan tabel profiles mengizinkan guru membuat profil sendiri."
+  );
+ }
+
+ currentProfile=created;
+ teacherId=created.id;
+ return created;
+}
+
+/* LOGIN */
 async function login(){
  const email=el("email").value.trim();
  const password=el("password").value;
@@ -365,7 +412,6 @@ async function login(){
 
   currentUser=data.user;
   await showApp();
-
   showMessage("loginMessage","Login berhasil.");
  }catch(e){
   console.error("Login:",e);
@@ -380,28 +426,10 @@ async function login(){
 async function showApp(){
  checkLogin();
 
- let namaGuru="";
- currentProfile=null;
-
+ const profile=await ensureTeacherProfile();
  const metadata=currentUser.user_metadata||{};
- namaGuru=metadata.full_name||metadata.name||metadata.nama||"";
-
- try{
-  const {data,error}=await client.from("profiles")
-   .select("id,nama")
-   .eq("id",currentUser.id)
-   .maybeSingle();
-
-  if(error)console.warn("Profil:",error.message);
-  else if(data){
-   currentProfile=data;
-   if(data.nama)namaGuru=data.nama.trim();
-  }
- }catch(e){
-  console.warn(e);
- }
-
- if(!namaGuru)namaGuru=currentUser.email||"Guru";
+ const namaGuru=profile.nama||metadata.full_name||metadata.name||
+  metadata.nama||currentUser.email||"Guru";
 
  el("teacherName").textContent=namaGuru;
  el("loginPanel").classList.add("hidden");
@@ -414,12 +442,12 @@ async function showApp(){
 async function logout(){
  try{
   await stopScanner();
-
   const {error}=await client.auth.signOut();
   if(error)throw error;
 
   currentUser=null;
   currentProfile=null;
+  teacherId=null;
   students=[];
   todayRecords=[];
   reportRows=[];
@@ -429,7 +457,6 @@ async function logout(){
   el("appPanel").classList.add("hidden");
   el("loginPanel").classList.remove("hidden");
   el("password").value="";
-
   showMessage("loginMessage","Berhasil keluar.");
  }catch(e){
   alert("Gagal keluar: "+e.message);
@@ -439,14 +466,13 @@ async function logout(){
 /* MEMUAT DATA */
 async function loadData(){
  checkLogin();
-
- const userId=currentUser.id;
+ if(!teacherId)await ensureTeacherProfile();
 
  const [sr,ar]=await Promise.all([
   client.from("students").select("*")
-   .eq("teacher_id",userId).order("nama"),
+   .eq("teacher_id",teacherId).order("nama"),
   client.from("attendance").select("*")
-   .eq("teacher_id",userId).eq("tanggal",todayLocal())
+   .eq("teacher_id",teacherId).eq("tanggal",todayLocal())
  ]);
 
  if(sr.error)throw new Error("Data siswa: "+sr.error.message);
@@ -463,7 +489,6 @@ async function loadData(){
 
 function updateDashboard(){
  const attended=new Set(todayRecords.map(r=>String(r.student_id)));
-
  el("totalStudents").textContent=students.length;
  el("totalAttendance").textContent=attended.size;
  el("notAttendance").textContent=Math.max(0,students.length-attended.size);
@@ -525,8 +550,10 @@ async function addStudent(){
  setBusy(button,true,"Menyimpan...");
 
  try{
+  if(!teacherId)await ensureTeacherProfile();
+
   const {error}=await client.from("students").insert({
-   teacher_id:currentUser.id,nama,kelas,nis
+   teacher_id:teacherId,nama,kelas,nis
   });
 
   if(error)throw error;
@@ -546,17 +573,14 @@ async function addStudent(){
 
 async function deleteStudent(id){
  checkLogin();
-
  const student=students.find(s=>String(s.id)===String(id));
-
  if(!student||!confirm("Hapus data siswa "+student.nama+"?"))return;
 
  try{
   const {error}=await client.from("students")
-   .delete().eq("id",id).eq("teacher_id",currentUser.id);
+   .delete().eq("id",id).eq("teacher_id",teacherId);
 
   if(error)throw error;
-
   await loadData();
   alert("Data siswa berhasil dihapus.");
  }catch(e){
@@ -570,7 +594,6 @@ function showQR(id){
  if(!s)return;
 
  const win=window.open("","_blank");
-
  if(!win){
   alert("Izinkan pop-up browser untuk membuka QR.");
   return;
@@ -599,7 +622,6 @@ function showQR(id){
  });
  <\/script>
  </body></html>`);
-
  win.document.close();
 }
 
@@ -609,7 +631,6 @@ async function downloadAllPDF(){
 
  try{
   checkLogin();
-
   const selectedClass=el("qrClass").value;
 
   if(!selectedClass){
@@ -632,7 +653,6 @@ async function downloadAllPDF(){
   }
 
   setBusy(button,true,"Membuat QR...");
-
   const {jsPDF}=window.jspdf;
   const pdf=new jsPDF("p","mm","a4");
 
@@ -650,12 +670,10 @@ async function downloadAllPDF(){
 
     for(let i=0;i<40;i++){
      await wait(100);
-
      const canvas=box.querySelector("canvas");
      if(canvas)return canvas.toDataURL("image/png");
 
      const img=box.querySelector("img");
-
      if(img&&img.complete&&img.naturalWidth){
       const c=document.createElement("canvas");
       c.width=img.naturalWidth;
@@ -664,7 +682,6 @@ async function downloadAllPDF(){
       return c.toDataURL("image/png");
      }
     }
-
     throw new Error("Gagal membuat QR.");
    }finally{
     box.remove();
@@ -673,7 +690,6 @@ async function downloadAllPDF(){
 
   for(let i=0;i<list.length;i++){
    const s=list[i];
-
    if(i>0&&i%6===0)pdf.addPage();
 
    const pos=i%6;
@@ -684,19 +700,14 @@ async function downloadAllPDF(){
 
    pdf.setDrawColor(180);
    pdf.roundedRect(x,y,89,87,3,3);
-
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(11);
    pdf.text("SD ISLAM AL AZIZIYAH",x+44.5,y+9,{align:"center"});
 
    const qr=await createQR("ABSENSI:"+s.id);
    pdf.addImage(qr,"PNG",x+22,y+13,45,45);
-
    pdf.setFontSize(10);
-   pdf.text(String(s.nama||"-"),x+44.5,y+66,{
-    align:"center",maxWidth:78
-   });
-
+   pdf.text(String(s.nama||"-"),x+44.5,y+66,{align:"center",maxWidth:78});
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(9);
    pdf.text("Kelas: "+String(s.kelas||"-"),x+44.5,y+73,{align:"center"});
@@ -704,10 +715,7 @@ async function downloadAllPDF(){
   }
 
   pdf.save("QR_KELAS_"+selectedClass+".pdf");
-
-  alert("Berhasil mengunduh "+list.length+
-   " QR siswa kelas "+selectedClass+".");
-
+  alert("Berhasil mengunduh "+list.length+" QR siswa kelas "+selectedClass+".");
  }catch(e){
   console.error(e);
   alert("Download gagal: "+e.message);
@@ -716,14 +724,13 @@ async function downloadAllPDF(){
  }
 }
 
-/* IMPOR EXCEL */
+/* IMPOR EXCEL DAN CSV */
 async function importExcel(){
  checkLogin();
 
  const file=el("excelFile").files[0];
-
  if(!file){
-  alert("Pilih file Excel terlebih dahulu.");
+  alert("Pilih file Excel atau CSV terlebih dahulu.");
   return;
  }
 
@@ -736,18 +743,26 @@ async function importExcel(){
  setBusy(button,true,"Mengimpor...");
 
  try{
+  await ensureTeacherProfile();
+
   const buffer=await file.arrayBuffer();
-  const workbook=XLSX.read(buffer,{type:"array"});
+  const workbook=XLSX.read(buffer,{type:"array",cellDates:false});
+
+  if(!workbook.SheetNames.length)throw new Error("Lembar kerja tidak ditemukan.");
+
   const sheet=workbook.Sheets[workbook.SheetNames[0]];
   const rows=XLSX.utils.sheet_to_json(sheet,{defval:""});
 
-  if(!rows.length)throw new Error("File Excel kosong.");
+  if(!rows.length)throw new Error("File kosong atau judul kolom tidak terbaca.");
 
   const normalize=v=>String(v??"").trim().toLowerCase()
-   .replace(/[\s._/-]+/g,"");
+   .normalize("NFKC").replace(/[\s._/-]+/g,"");
 
   const imported=[];
-  const existing=new Set(students.map(s=>String(s.nis).trim()));
+  const existing=new Set(
+   students.map(s=>String(s.nis??"").trim().toLowerCase())
+  );
+
   let skipped=0;
 
   for(const row of rows){
@@ -758,40 +773,53 @@ async function importExcel(){
     return key?String(row[key]??"").trim():"";
    };
 
-   const nama=findValue(["nama","namasiswa"]);
+   const nama=findValue(["nama","namasiswa","namamurid"]);
    const kelas=findValue(["kelas","rombel"]);
-   const nis=findValue(["nis","nomorinduksiswa"]);
+   const nis=findValue(["nis","nomorinduksiswa","nisn"]);
 
-   if(!nama||!kelas||!nis||existing.has(nis)){
+   if(!nama||!kelas||!nis){
+    skipped++;
+    continue;
+   }
+
+   const nisKey=nis.toLowerCase();
+   if(existing.has(nisKey)){
     skipped++;
     continue;
    }
 
    imported.push({
-    teacher_id:currentUser.id,nama,kelas,nis
+    teacher_id:teacherId,
+    nama:nama,
+    kelas:kelas.toUpperCase().replace(/^KELAS\s*/i,""),
+    nis:nis
    });
 
-   existing.add(nis);
+   existing.add(nisKey);
   }
 
   if(!imported.length){
-   throw new Error("Tidak ada data baru. Periksa kolom Nama, Kelas, dan NIS.");
+   throw new Error("Tidak ada data baru. Periksa kolom Nama, Kelas, dan NIS serta pastikan NIS belum terdaftar.");
   }
 
-  for(let i=0;i<imported.length;i+=200){
-   const {error}=await client.from("students")
-    .insert(imported.slice(i,i+200));
+  let success=0;
 
-   if(error)throw error;
+  for(let i=0;i<imported.length;i+=100){
+   const batch=imported.slice(i,i+100);
+   const {error}=await client.from("students").insert(batch);
+
+   if(error){
+    throw new Error("Gagal menyimpan baris "+(i+1)+" sampai "+(i+batch.length)+": "+error.message);
+   }
+   success+=batch.length;
   }
 
   await loadData();
   el("excelFile").value="";
 
-  alert(imported.length+" siswa berhasil diimpor.\nData dilewati: "+skipped);
-
+  alert("IMPORT BERHASIL!\n\nSiswa masuk: "+success+"\nData dilewati: "+skipped);
  }catch(e){
-  console.error(e);
+  console.error("Import siswa:",e);
   alert("Impor gagal: "+e.message);
  }finally{
   setBusy(button,false);
@@ -801,6 +829,7 @@ async function importExcel(){
 /* SIMPAN ABSENSI */
 async function saveAttendance(studentId,status){
  checkLogin();
+ if(!teacherId)await ensureTeacherProfile();
 
  if(!studentId||!status)throw new Error("Data absensi tidak lengkap.");
 
@@ -811,7 +840,7 @@ async function saveAttendance(studentId,status){
 
  const {data,error:checkError}=await client.from("attendance")
   .select("id")
-  .eq("teacher_id",currentUser.id)
+  .eq("teacher_id",teacherId)
   .eq("student_id",studentId)
   .eq("tanggal",tanggal)
   .limit(1);
@@ -822,17 +851,15 @@ async function saveAttendance(studentId,status){
   const {error}=await client.from("attendance")
    .update({status})
    .eq("id",data[0].id)
-   .eq("teacher_id",currentUser.id);
-
+   .eq("teacher_id",teacherId);
   if(error)throw error;
  }else{
   const {error}=await client.from("attendance").insert({
-   teacher_id:currentUser.id,
+   teacher_id:teacherId,
    student_id:studentId,
    tanggal,
    status
   });
-
   if(error)throw error;
  }
 
@@ -871,18 +898,14 @@ async function startScanner(){
  }
 
  scannerStarting=true;
-
  const button=el("startScanBtn");
  setBusy(button,true,"Mengaktifkan kamera...");
 
  try{
   html5QrCode=new Html5Qrcode("reader");
-
   const cameras=await Html5Qrcode.getCameras();
 
-  if(!cameras||!cameras.length){
-   throw new Error("Kamera tidak ditemukan.");
-  }
+  if(!cameras||!cameras.length)throw new Error("Kamera tidak ditemukan.");
 
   const camera=cameras.find(c=>/back|rear|environment/i.test(c.label))
    ||cameras[cameras.length-1];
@@ -890,10 +913,8 @@ async function startScanner(){
   await html5QrCode.start(
    camera.id,
    {fps:10,qrbox:{width:230,height:230},aspectRatio:1},
-
    async decodedText=>{
     if(scanProcessing)return;
-
     const now=Date.now();
 
     if(decodedText===lastScanned&&now-lastScanTime<4000)return;
@@ -904,9 +925,7 @@ async function startScanner(){
 
     try{
      const text=decodedText.trim();
-     const id=text.startsWith("ABSENSI:")
-      ?text.substring(8).trim():text;
-
+     const id=text.startsWith("ABSENSI:")?text.substring(8).trim():text;
      const student=students.find(s=>String(s.id)===id);
 
      if(!student){
@@ -915,11 +934,7 @@ async function startScanner(){
      }
 
      await saveAttendance(student.id,"Hadir");
-
-     showMessage("scanMessage",
-      "BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR."
-     );
-
+     showMessage("scanMessage","BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR.");
     }catch(e){
      showMessage("scanMessage","Gagal menyimpan: "+e.message,true);
     }finally{
@@ -932,20 +947,16 @@ async function startScanner(){
 
   scannerRunning=true;
   showMessage("scanMessage","Kamera aktif. Arahkan QR siswa ke kamera.");
-
  }catch(e){
   scannerRunning=false;
-
   if(html5QrCode){
    try{
     if(html5QrCode.isScanning)await html5QrCode.stop();
     await html5QrCode.clear();
    }catch(x){}
   }
-
   html5QrCode=null;
   showMessage("scanMessage","Kamera gagal dibuka: "+e.message,true);
-
  }finally{
   scannerStarting=false;
   setBusy(button,false);
@@ -978,7 +989,7 @@ async function stopScanner(){
 
 /* REKAP HARIAN */
 async function loadReport(){
- if(!currentUser)return;
+ if(!currentUser||!teacherId)return;
 
  const tanggal=el("filterDate").value||todayLocal();
  const kelas=el("filterClass").value;
@@ -986,7 +997,7 @@ async function loadReport(){
  try{
   const {data,error}=await client.from("attendance")
    .select("*")
-   .eq("teacher_id",currentUser.id)
+   .eq("teacher_id",teacherId)
    .eq("tanggal",tanggal);
 
   if(error)throw error;
@@ -1008,9 +1019,7 @@ async function loadReport(){
    </tr>
   `).join("")||`<tr><td colspan="5">Tidak ada data siswa.</td></tr>`;
 
-  el("reportInfo").textContent=
-   "Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
-
+  el("reportInfo").textContent="Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
  }catch(e){
   console.error(e);
   el("reportInfo").textContent="Gagal mengambil rekap: "+e.message;
@@ -1035,20 +1044,17 @@ function exportCSV(){
  const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
  const url=URL.createObjectURL(blob);
  const a=document.createElement("a");
-
  a.href=url;
  a.download="Rekap_Absensi_"+(el("filterDate").value||todayLocal())+".csv";
-
  document.body.appendChild(a);
  a.click();
  a.remove();
-
  setTimeout(()=>URL.revokeObjectURL(url),3000);
 }
 
 /* REKAP BULANAN */
 async function loadMonthlyReport(){
- if(!currentUser)return;
+ if(!currentUser||!teacherId)return;
 
  const monthValue=el("filterMonth").value;
  const kelas=el("monthlyClass").value;
@@ -1068,41 +1074,31 @@ async function loadMonthlyReport(){
 
   const {data,error}=await client.from("attendance")
    .select("student_id,tanggal,status")
-   .eq("teacher_id",currentUser.id)
+   .eq("teacher_id",teacherId)
    .gte("tanggal",firstDate)
    .lte("tanggal",lastDate);
 
   if(error)throw error;
 
   const attendance=data||[];
-
   const filtered=students.filter(s=>
    !kelas||normalizeClass(s.kelas)===normalizeClass(kelas)
   );
 
   monthlyRows=filtered.map((s,i)=>{
-   const records=attendance.filter(r=>
-    String(r.student_id)===String(s.id)
-   );
-
+   const records=attendance.filter(r=>String(r.student_id)===String(s.id));
    const count=status=>records.filter(r=>
     String(r.status||"").trim().toLowerCase()===status.toLowerCase()
    ).length;
 
    return{
-    no:i+1,
-    nama:s.nama,
-    kelas:s.kelas,
-    nis:s.nis,
-    hadir:count("Hadir"),
-    izin:count("Izin"),
-    sakit:count("Sakit"),
-    alpa:count("Alpa")
+    no:i+1,nama:s.nama,kelas:s.kelas,nis:s.nis,
+    hadir:count("Hadir"),izin:count("Izin"),
+    sakit:count("Sakit"),alpa:count("Alpa")
    };
   });
 
   renderMonthlyReport();
-
  }catch(e){
   console.error(e);
   el("monthlyReportInfo").textContent="Gagal mengambil data: "+e.message;
@@ -1112,28 +1108,21 @@ async function loadMonthlyReport(){
 function renderMonthlyReport(){
  el("monthlyReportTable").innerHTML=monthlyRows.map(s=>`
   <tr>
-   <td>${s.no}</td>
-   <td>${escapeHTML(s.nama)}</td>
-   <td>${escapeHTML(s.kelas)}</td>
-   <td>${escapeHTML(s.nis)}</td>
-   <td>${s.hadir}</td>
-   <td>${s.izin}</td>
-   <td>${s.sakit}</td>
-   <td>${s.alpa}</td>
+   <td>${s.no}</td><td>${escapeHTML(s.nama)}</td>
+   <td>${escapeHTML(s.kelas)}</td><td>${escapeHTML(s.nis)}</td>
+   <td>${s.hadir}</td><td>${s.izin}</td><td>${s.sakit}</td><td>${s.alpa}</td>
   </tr>
  `).join("")||`<tr><td colspan="8">Belum ada data siswa.</td></tr>`;
 
  const totals=monthlyRows.reduce((a,s)=>({
-  hadir:a.hadir+s.hadir,
-  izin:a.izin+s.izin,
-  sakit:a.sakit+s.sakit,
-  alpa:a.alpa+s.alpa
+  hadir:a.hadir+s.hadir,izin:a.izin+s.izin,
+  sakit:a.sakit+s.sakit,alpa:a.alpa+s.alpa
  }),{hadir:0,izin:0,sakit:0,alpa:0});
 
  const [year,month]=el("filterMonth").value.split("-").map(Number);
-
- const monthName=new Date(year,month-1,1)
-  .toLocaleDateString("id-ID",{month:"long",year:"numeric"});
+ const monthName=new Date(year,month-1,1).toLocaleDateString("id-ID",{
+  month:"long",year:"numeric"
+ });
 
  el("monthlyReportInfo").textContent=
   "Bulan: "+monthName+
@@ -1149,23 +1138,21 @@ function exportMonthlyExcel(){
   alert("Tidak ada data rekap untuk diunduh.");
   return;
  }
-
  if(!window.XLSX){
   alert("Library Excel belum dimuat.");
   return;
  }
 
  const monthValue=el("filterMonth").value;
-
  if(!monthValue){
   alert("Pilih bulan terlebih dahulu.");
   return;
  }
 
  const [year,month]=monthValue.split("-").map(Number);
-
- const monthName=new Date(year,month-1,1)
-  .toLocaleDateString("id-ID",{month:"long",year:"numeric"});
+ const monthName=new Date(year,month-1,1).toLocaleDateString("id-ID",{
+  month:"long",year:"numeric"
+ });
 
  const data=[
   ["REKAP ABSENSI SISWA"],
@@ -1180,7 +1167,6 @@ function exportMonthlyExcel(){
  ];
 
  const ws=XLSX.utils.aoa_to_sheet(data);
-
  ws["!cols"]=[
   {wch:6},{wch:28},{wch:10},{wch:16},
   {wch:10},{wch:10},{wch:10},{wch:10}
@@ -1188,11 +1174,10 @@ function exportMonthlyExcel(){
 
  const wb=XLSX.utils.book_new();
  XLSX.utils.book_append_sheet(wb,ws,"Rekap Bulanan");
-
  XLSX.writeFile(wb,"Rekap_Absensi_"+monthValue+".xlsx");
 }
 
-/* FITUR PENGUMPULAN TUGAS */
+/* PENGUMPULAN TUGAS */
 async function loadTaskSubmissions(){
  checkLogin();
 
@@ -1209,19 +1194,20 @@ async function loadTaskSubmissions(){
  setBusy(button,true,"Memuat data...");
 
  try{
+  if(!teacherId)await ensureTeacherProfile();
+
   const {data,error}=await client.from("task_submissions")
    .select("*")
-   .eq("teacher_id",currentUser.id)
+   .eq("teacher_id",teacherId)
    .eq("task_title",title)
    .eq("task_date",date);
 
   if(error)throw error;
 
-  const saved=new Map(
-   (data||[]).map(r=>[String(r.student_id),r.status])
-  );
+  const saved=new Map((data||[]).map(r=>[
+   String(r.student_id),r.status
+  ]));
 
-  /* PERBAIKAN SINTAKS DI BAGIAN INI */
   taskRows=students
    .filter(s=>normalizeClass(s.kelas)===normalizeClass(kelas))
    .map(s=>({
@@ -1233,12 +1219,8 @@ async function loadTaskSubmissions(){
    }));
 
   renderTaskTable();
-
   el("taskInfo").textContent=
-   "Tugas: "+title+
-   " | Tanggal: "+formatDate(date)+
-   " | Kelas: "+kelas;
-
+   "Tugas: "+title+" | Tanggal: "+formatDate(date)+" | Kelas: "+kelas;
  }catch(e){
   console.error("Pengumpulan tugas:",e);
   alert("Gagal mengambil data tugas: "+e.message);
@@ -1248,9 +1230,7 @@ async function loadTaskSubmissions(){
 }
 
 function renderTaskTable(){
- const done=taskRows.filter(r=>
-  r.status==="Sudah Mengumpulkan"
- ).length;
+ const done=taskRows.filter(r=>r.status==="Sudah Mengumpulkan").length;
 
  el("taskTotal").textContent=taskRows.length;
  el("taskDone").textContent=done;
@@ -1267,8 +1247,7 @@ function renderTaskTable(){
    </td>
    <td>
     <button class="${s.status==="Sudah Mengumpulkan"?"orange":"green"}"
-     data-task-action="toggle"
-     data-id="${escapeHTML(s.id)}">
+     data-task-action="toggle" data-id="${escapeHTML(s.id)}">
      ${s.status==="Sudah Mengumpulkan"?"Batalkan":"Tandai Sudah"}
     </button>
    </td>
@@ -1291,12 +1270,13 @@ async function toggleTaskSubmission(studentId){
  }
 
  const newStatus=row.status==="Sudah Mengumpulkan"
-  ?"Belum Mengumpulkan"
-  :"Sudah Mengumpulkan";
+  ?"Belum Mengumpulkan":"Sudah Mengumpulkan";
 
  try{
+  if(!teacherId)await ensureTeacherProfile();
+
   const {error}=await client.from("task_submissions").upsert({
-   teacher_id:currentUser.id,
+   teacher_id:teacherId,
    student_id:String(studentId),
    task_title:title,
    task_date:date,
@@ -1307,10 +1287,8 @@ async function toggleTaskSubmission(studentId){
   });
 
   if(error)throw error;
-
   row.status=newStatus;
   renderTaskTable();
-
  }catch(e){
   console.error(e);
   alert("Gagal memperbarui status tugas: "+e.message);
@@ -1321,13 +1299,8 @@ async function toggleTaskSubmission(studentId){
 async function openTab(tab){
  if(tab!=="scanner")await stopScanner();
 
- document.querySelectorAll(".tabSection").forEach(s=>
-  s.classList.add("hidden")
- );
-
- document.querySelectorAll("[data-tab]").forEach(b=>
-  b.classList.remove("active")
- );
+ document.querySelectorAll(".tabSection").forEach(s=>s.classList.add("hidden"));
+ document.querySelectorAll("[data-tab]").forEach(b=>b.classList.remove("active"));
 
  const target=el(tab);
  if(target)target.classList.remove("hidden");
@@ -1346,21 +1319,16 @@ async function openTab(tab){
 /* EVENT LISTENERS */
 el("loginBtn").addEventListener("click",login);
 el("logoutBtn").addEventListener("click",logout);
-
 el("addStudentBtn").addEventListener("click",addStudent);
 el("importBtn").addEventListener("click",importExcel);
 el("downloadAllQR").addEventListener("click",downloadAllPDF);
-
 el("saveManualBtn").addEventListener("click",manualAttendance);
 el("startScanBtn").addEventListener("click",startScanner);
 el("stopScanBtn").addEventListener("click",stopScanner);
-
 el("filterBtn").addEventListener("click",loadReport);
 el("exportBtn").addEventListener("click",exportCSV);
-
 el("monthlyFilterBtn").addEventListener("click",loadMonthlyReport);
 el("monthlyExportBtn").addEventListener("click",exportMonthlyExcel);
-
 el("loadTaskBtn").addEventListener("click",loadTaskSubmissions);
 
 el("password").addEventListener("keydown",event=>{
@@ -1384,14 +1352,12 @@ el("taskTable").addEventListener("click",event=>{
 el("studentTable").addEventListener("click",event=>{
  const button=event.target.closest("button[data-action]");
  if(!button)return;
-
  if(button.dataset.action==="qr")showQR(button.dataset.id);
  if(button.dataset.action==="delete")deleteStudent(button.dataset.id);
 });
 
 /* TANGGAL DEFAULT */
 fillClassSelects();
-
 el("filterDate").value=todayLocal();
 el("filterMonth").value=todayLocal().slice(0,7);
 el("taskDate").value=todayLocal();
@@ -1404,24 +1370,12 @@ async function initialize(){
 
   if(data.session){
    currentUser=data.session.user;
-
-   try{
-    await showApp();
-   }catch(e){
-    console.error("Gagal memuat aplikasi:",e);
-
-    el("appPanel").classList.add("hidden");
-    el("loginPanel").classList.remove("hidden");
-
-    showMessage(
-     "loginMessage",
-     "Sesi ditemukan, tetapi aplikasi gagal dimuat: "+e.message,
-     true
-    );
-   }
+   await showApp();
   }
  }catch(e){
   console.error("Inisialisasi:",e);
+  el("appPanel").classList.add("hidden");
+  el("loginPanel").classList.remove("hidden");
   showMessage("loginMessage","Gagal memuat aplikasi: "+e.message,true);
  }
 }
@@ -1430,6 +1384,7 @@ client.auth.onAuthStateChange((event,session)=>{
  if(event==="SIGNED_OUT"){
   currentUser=null;
   currentProfile=null;
+  teacherId=null;
  }
 });
 
