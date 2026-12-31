@@ -12,6 +12,9 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 
 <style>
 *{box-sizing:border-box}
@@ -82,6 +85,25 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <p id="loginMessage" class="small"></p>
 </div>
 
+<!-- Bagian pengumpulan siswa terbuka tanpa login Supabase -->
+<div id="studentTaskPublic">
+ <div class="card">
+  <h3>Pengumpulan oleh Siswa</h3>
+  <p class="small">Siswa tidak perlu membuat akun. Masukkan kode akses yang diberikan guru.</p>
+  <label>Kode Tugas</label><input id="studentTaskCode" placeholder="Masukkan kode tugas">
+  <button id="studentFindTaskBtn">Cari Tugas</button>
+  <div id="studentTaskDetails" class="hidden">
+   <div class="notice"><strong id="studentTaskTitle"></strong><p id="studentTaskDescription"></p><p id="studentTaskMeta" class="small"></p></div>
+   <label>Nama Siswa</label><input id="submissionStudentName" maxlength="120" placeholder="Nama lengkap">
+   <label>Kelas</label><select id="submissionStudentClass"><option value="">Pilih kelas</option><option>1A</option><option>1B</option><option>1C</option><option>2A</option><option>2B</option><option>2C</option><option>3A</option><option>3B</option><option>3C</option><option>4A</option><option>4B</option><option>4C</option><option>5A</option><option>5B</option><option>5C</option><option>6A</option><option>6B</option><option>6C</option></select>
+   <label>Jawaban Teks (boleh dikosongkan jika mengirim lampiran)</label><textarea id="submissionText" rows="5" placeholder="Ketik jawaban di sini..."></textarea>
+   <label>Lampiran Foto / PDF (maksimal 7 MB)</label><input type="file" id="submissionFile" accept="image/*,.pdf">
+   <p class="small">Lampiran akan dikirim ke Google Drive melalui Apps Script. Pastikan URL Web App sudah dipasang pada konfigurasi.</p>
+   <button id="submitTaskBtn" class="green">Kirim Tugas</button><p id="studentSubmitMessage" class="small"></p>
+  </div>
+ </div>
+</div>
+
 <div id="appPanel" class="hidden">
 
 <div class="card">
@@ -100,6 +122,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <button data-tab="scanner">Scan QR</button>
 <button data-tab="manual">Absensi Manual</button>
 <button data-tab="report">Rekap Absensi</button>
+<button data-tab="assignments">Pengumpulan Tugas</button>
 </div>
 
 <section id="dashboard" class="tabSection">
@@ -267,6 +290,36 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 </div>
 <p class="small" id="monthlyReportInfo"></p>
 </div>
+</section>
+
+<section id="assignments" class="tabSection hidden">
+ <div class="card">
+  <h3>Pengumpulan Tugas Harian & Ulangan</h3>
+  <div class="notice">Fitur tugas menggunakan Firebase terpisah dari login absensi Supabase. Guru perlu login Firebase pada bagian ini. Siswa cukup memakai kode tugas.</div>
+  <div id="taskTeacherLogin">
+   <h4>Login Guru (Firebase)</h4>
+   <label>Email Firebase</label><input type="email" id="taskTeacherEmail" placeholder="Email guru yang didaftarkan di Firebase">
+   <label>Password Firebase</label><input type="password" id="taskTeacherPassword" placeholder="Password Firebase">
+   <button id="taskTeacherLoginBtn" class="green">Login Guru Tugas</button>
+   <p id="taskAuthMessage" class="small"></p>
+  </div>
+  <div id="taskTeacherPanel" class="hidden">
+   <p>Login sebagai: <strong id="taskTeacherIdentity"></strong></p>
+   <button id="taskTeacherLogoutBtn" class="red">Keluar dari Modul Tugas</button>
+  </div>
+ </div>
+ <div id="taskCreatePanel" class="card hidden">
+  <h3>Buat Tugas Baru</h3>
+  <label>Judul Tugas / Ulangan</label><input id="taskTitle" maxlength="120" placeholder="Contoh: Bahasa Inggris - Unit 1">
+  <label>Petunjuk / Deskripsi</label><textarea id="taskDescription" rows="4" placeholder="Tuliskan instruksi tugas..."></textarea>
+  <label>Jenis</label><select id="taskKind"><option>Tugas Harian</option><option>Ulangan Harian</option><option>Proyek</option></select>
+  <label>Kelas</label><select id="taskClass"><option value="">Semua Kelas</option><option>1A</option><option>1B</option><option>1C</option><option>2A</option><option>2B</option><option>2C</option><option>3A</option><option>3B</option><option>3C</option><option>4A</option><option>4B</option><option>4C</option><option>5A</option><option>5B</option><option>5C</option><option>6A</option><option>6B</option><option>6C</option></select>
+  <label>Batas Pengumpulan</label><input type="datetime-local" id="taskDue">
+  <label>Kode Akses Siswa (buat kode yang mudah dibagikan)</label><input id="taskAccessCode" maxlength="20" placeholder="Contoh: INGGRIS5A">
+  <button id="taskCreateBtn" class="green">Terbitkan Tugas</button><p id="taskCreateMessage" class="small"></p>
+  <h3>Daftar Tugas Saya</h3><div id="teacherTaskList" class="small">Belum dimuat.</div>
+ </div>
+
 </section>
 </div>
 </div>
@@ -1248,8 +1301,151 @@ async function openTab(tab){
  if(tab==="report")await loadReport();
 }
 
+
+/* MODUL PENGUMPULAN TUGAS - FIREBASE + GOOGLE DRIVE */
+const FIREBASE_CONFIG = {
+ apiKey: "ISI_API_KEY_FIREBASE",
+ authDomain: "ISI_PROJECT_ID.firebaseapp.com",
+ projectId: "ISI_PROJECT_ID",
+ appId: "ISI_APP_ID"
+};
+const DRIVE_UPLOAD_WEB_APP_URL = "TEMPEL_URL_WEB_APP_GOOGLE_APPS_SCRIPT_DI_SINI";
+let taskAuth=null, taskDb=null, taskCurrent=null, foundTask=null;
+let taskFirebaseReady=false;
+function initTaskFirebase(){
+ try{
+  if(!window.firebase) throw new Error("Library Firebase belum dimuat.");
+  if(!FIREBASE_CONFIG.apiKey || FIREBASE_CONFIG.apiKey.startsWith("ISI_")) throw new Error("Isi konfigurasi Firebase terlebih dahulu.");
+  if(!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+  taskAuth=firebase.auth(); taskDb=firebase.firestore(); taskFirebaseReady=true;
+  taskAuth.onAuthStateChanged(user=>{
+   taskCurrent=user;
+   const isTeacher=!!(user && !user.isAnonymous);
+   el("taskTeacherLogin").classList.toggle("hidden",isTeacher);
+   el("taskTeacherPanel").classList.toggle("hidden",!isTeacher);
+   el("taskCreatePanel").classList.toggle("hidden",!isTeacher);
+   if(isTeacher){el("taskTeacherIdentity").textContent=user.email||"Guru"; loadTeacherTasks();}
+  });
+  taskAuth.signInAnonymously().catch(err=>showMessage("taskAuthMessage","Gagal menyiapkan akses siswa: "+err.message,true));
+ }catch(err){showMessage("taskAuthMessage",err.message,true);}
+}
+async function taskTeacherLogin(){
+ try{
+  if(!taskFirebaseReady)throw new Error("Konfigurasi Firebase belum diisi.");
+  const email=el("taskTeacherEmail").value.trim(), password=el("taskTeacherPassword").value;
+  if(!email||!password)throw new Error("Email dan password wajib diisi.");
+  const cred=await taskAuth.signInWithEmailAndPassword(email,password);
+  if(cred.user.isAnonymous)throw new Error("Akun guru tidak valid.");
+  showMessage("taskAuthMessage","Login Firebase berhasil.");
+ }catch(err){showMessage("taskAuthMessage","Login Firebase gagal: "+err.message,true);}
+}
+async function taskTeacherLogout(){
+ try{await taskAuth.signOut(); await taskAuth.signInAnonymously(); showMessage("taskAuthMessage","Keluar dari modul tugas.");}
+ catch(err){showMessage("taskAuthMessage",err.message,true);}
+}
+function makeTaskCode(){return Math.random().toString(36).slice(2,8).toUpperCase();}
+async function createTask(){
+ const title=el("taskTitle").value.trim(), description=el("taskDescription").value.trim();
+ const kind=el("taskKind").value, kelas=el("taskClass").value;
+ const due=el("taskDue").value, code=(el("taskAccessCode").value.trim()||makeTaskCode()).toUpperCase();
+ try{
+  if(!taskCurrent||taskCurrent.isAnonymous)throw new Error("Login guru Firebase terlebih dahulu.");
+  if(!title)throw new Error("Judul tugas wajib diisi.");
+  const ref=await taskDb.collection("tasks").add({title,description,kind,kelas,accessCode:code,dueAt:due||"",ownerUid:taskCurrent.uid,ownerEmail:taskCurrent.email,createdAt:firebase.firestore.FieldValue.serverTimestamp(),active:true});
+  el("taskTitle").value="";el("taskDescription").value="";el("taskAccessCode").value="";
+  showMessage("taskCreateMessage","Tugas diterbitkan. Kode siswa: "+code);
+  await loadTeacherTasks();
+ }catch(err){showMessage("taskCreateMessage","Gagal membuat tugas: "+err.message,true);}
+}
+async function loadTeacherTasks(){
+ if(!taskCurrent||taskCurrent.isAnonymous)return;
+ const box=el("teacherTaskList");box.textContent="Memuat tugas...";
+ try{
+  const snap=await taskDb.collection("tasks").where("ownerUid","==",taskCurrent.uid).get();
+  const tasks=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0));
+  if(!tasks.length){box.textContent="Belum ada tugas yang diterbitkan.";return;}
+  box.innerHTML=tasks.map(t=>`<div class="notice"><strong>${escapeHTML(t.title||"")}</strong><br>Jenis: ${escapeHTML(t.kind||"")} | Kelas: ${escapeHTML(t.kelas||"Semua")}<br>Kode: <strong>${escapeHTML(t.accessCode||"")}</strong><br>Batas: ${escapeHTML(t.dueAt||"Tidak ditentukan")}<br><button data-task-submissions="${escapeHTML(t.id)}">Lihat Pengumpulan</button></div>`).join("");
+ }catch(err){box.textContent="Gagal memuat tugas: "+err.message;}
+}
+async function findStudentTask(){
+ const code=el("studentTaskCode").value.trim().toUpperCase();
+ el("studentTaskDetails").classList.add("hidden");foundTask=null;
+ if(!code){showMessage("studentSubmitMessage","Masukkan kode tugas.",true);return;}
+ try{
+  if(!taskFirebaseReady)throw new Error("Firebase belum dikonfigurasi.");
+  if(!taskCurrent) await taskAuth.signInAnonymously();
+  const snap=await taskDb.collection("tasks").where("accessCode","==",code).limit(1).get();
+  const match=snap.docs.find(d=>d.data().active===true);
+  if(!match)throw new Error("Tugas tidak ditemukan atau sudah ditutup. Periksa kembali kode.");
+  foundTask={id:match.id,...match.data()};
+  el("studentTaskTitle").textContent=foundTask.title||"Tugas";
+  el("studentTaskDescription").textContent=foundTask.description||"Tidak ada petunjuk tambahan.";
+  el("studentTaskMeta").textContent=(foundTask.kind||"")+" | Kelas: "+(foundTask.kelas||"Semua kelas")+" | Batas: "+(foundTask.dueAt||"Tidak ditentukan");
+  el("studentTaskDetails").classList.remove("hidden");
+  showMessage("studentSubmitMessage","");
+ }catch(err){showMessage("studentSubmitMessage",err.message,true);}
+}
+function driveUpload(file,taskCode){
+ return new Promise((resolve,reject)=>{
+  if(!file){resolve(null);return;}
+  if(!DRIVE_UPLOAD_WEB_APP_URL.startsWith("https://script.google.com/")){reject(new Error("URL Apps Script belum dipasang."));return;}
+  const reader=new FileReader();
+  reader.onerror=()=>reject(new Error("File gagal dibaca."));
+  reader.onload=()=>{
+   const dataUrl=String(reader.result||"");
+   const base64=dataUrl.split(",")[1]||"";
+   const payload={name:file.name,mimeType:file.type||"application/octet-stream",base64,taskCode};
+   const frame=document.createElement("iframe");frame.name="driveUploadFrame"+Date.now();frame.style.display="none";document.body.appendChild(frame);
+   const form=document.createElement("form");form.method="POST";form.action=DRIVE_UPLOAD_WEB_APP_URL;form.target=frame.name;form.style.display="none";
+   const input=document.createElement("input");input.name="payload";input.value=JSON.stringify(payload);form.appendChild(input);document.body.appendChild(form);
+   const timeout=setTimeout(()=>{cleanup();reject(new Error("Waktu unggah habis. Periksa Apps Script dan koneksi."));},90000);
+   function onMessage(ev){if(!ev.data||ev.data.type!=="SDI_DRIVE_UPLOAD_RESULT")return;cleanup();if(ev.data.ok)resolve(ev.data.file);else reject(new Error(ev.data.error||"Upload Google Drive gagal."));}
+   function cleanup(){clearTimeout(timeout);window.removeEventListener("message",onMessage);form.remove();frame.remove();}
+   window.addEventListener("message",onMessage);form.submit();
+  };
+  reader.readAsDataURL(file);
+ });
+}
+async function submitStudentTask(){
+ const name=el("submissionStudentName").value.trim(), kelas=el("submissionStudentClass").value;
+ const answer=el("submissionText").value.trim(), file=el("submissionFile").files[0];
+ try{
+  if(!foundTask)throw new Error("Cari tugas terlebih dahulu.");
+  if(!name||!kelas)throw new Error("Nama siswa dan kelas wajib diisi.");
+  if(!answer&&!file)throw new Error("Isi jawaban atau pilih lampiran.");
+  if(foundTask.kelas&&foundTask.kelas!==kelas)throw new Error("Tugas ini khusus untuk kelas "+foundTask.kelas+".");
+  if(file && file.size>7*1024*1024)throw new Error("Ukuran file maksimal 7 MB.");
+  if(file && !(file.type.startsWith("image/")||file.type==="application/pdf"))throw new Error("Lampiran hanya boleh foto atau PDF.");
+  const btn=el("submitTaskBtn");setBusy(btn,true,"Mengirim...");
+  let attachment=null;
+  if(file) attachment=await driveUpload(file,foundTask.accessCode);
+  const user=taskAuth.currentUser || (await taskAuth.signInAnonymously()).user;
+  await taskDb.collection("submissions").add({taskId:foundTask.id,taskTitle:foundTask.title,taskCode:foundTask.accessCode,studentName:name,kelas,answer,attachment:attachment||null,studentUid:user.uid,ownerUid:foundTask.ownerUid,submittedAt:firebase.firestore.FieldValue.serverTimestamp()});
+  el("submissionStudentName").value="";el("submissionStudentClass").value="";el("submissionText").value="";el("submissionFile").value="";
+  showMessage("studentSubmitMessage","Tugas berhasil dikirim. Terima kasih.");
+  setBusy(btn,false);
+ }catch(err){showMessage("studentSubmitMessage","Pengiriman gagal: "+err.message,true);setBusy(el("submitTaskBtn"),false);}
+}
+async function showTaskSubmissions(taskId){
+ try{
+  if(!taskCurrent||taskCurrent.isAnonymous)throw new Error("Login guru Firebase terlebih dahulu.");
+  const snap=await taskDb.collection("submissions").where("taskId","==",taskId).where("ownerUid","==",taskCurrent.uid).get();
+  if(snap.empty){alert("Belum ada siswa yang mengumpulkan tugas ini.");return;}
+  const rows=snap.docs.map(d=>d.data()).sort((a,b)=>(b.submittedAt?.toMillis?.()||0)-(a.submittedAt?.toMillis?.()||0));
+  const win=window.open("","_blank");if(!win){alert("Izinkan pop-up untuk melihat pengumpulan.");return;}
+  const html=rows.map((r,i)=>`<tr><td>${i+1}</td><td>${escapeHTML(r.studentName)}</td><td>${escapeHTML(r.kelas)}</td><td>${escapeHTML(r.answer||"")}</td><td>${r.attachment?`<a href="${escapeHTML(r.attachment.url||"")}" target="_blank" rel="noopener">Buka lampiran</a>`:"-"}</td><td>${r.submittedAt?.toDate?r.submittedAt.toDate().toLocaleString("id-ID"):"-"}</td></tr>`).join("");
+  win.document.write(`<!doctype html><html lang="id"><meta charset="utf-8"><title>Pengumpulan Tugas</title><style>body{font-family:Arial;padding:20px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left;vertical-align:top}th{background:#e0f2fe}</style><h2>Daftar Pengumpulan Tugas</h2><table><thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Jawaban</th><th>Lampiran</th><th>Waktu</th></tr></thead><tbody>${html}</tbody></table></html>`);win.document.close();
+ }catch(err){alert("Gagal mengambil pengumpulan: "+err.message);}
+}
+
 /* EVENT LISTENERS */
 
+el("taskTeacherLoginBtn").addEventListener("click",taskTeacherLogin);
+el("taskTeacherLogoutBtn").addEventListener("click",taskTeacherLogout);
+el("taskCreateBtn").addEventListener("click",createTask);
+el("studentFindTaskBtn").addEventListener("click",findStudentTask);
+el("submitTaskBtn").addEventListener("click",submitStudentTask);
+el("teacherTaskList").addEventListener("click",event=>{const b=event.target.closest("button[data-task-submissions]");if(b)showTaskSubmissions(b.dataset.taskSubmissions);});
 el("loginBtn").addEventListener("click",login);
 el("logoutBtn").addEventListener("click",logout);
 el("addStudentBtn").addEventListener("click",addStudent);
@@ -1320,6 +1516,7 @@ client.auth.onAuthStateChange((event,session)=>{
 });
 
 initialize();
+initTaskFirebase();
 
 </script>
 </body>
