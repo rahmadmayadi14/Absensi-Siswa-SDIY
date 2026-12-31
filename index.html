@@ -760,39 +760,94 @@ async function openTab(tab){
 }
 
 /* EVENT LISTENERS */
-el("loginBtn").addEventListener("click",login);
-el("logoutBtn").addEventListener("click",logout);
-el("addStudentBtn").addEventListener("click",addStudent);
-el("importBtn").addEventListener("click",importExcel);
-el("downloadAllQR").addEventListener("click",downloadAllPDF);
-el("saveManualBtn").addEventListener("click",manualAttendance);
-el("startScanBtn").addEventListener("click",startScanner);
-el("stopScanBtn").addEventListener("click",stopScanner);
-el("filterBtn").addEventListener("click",loadReport);
-el("exportBtn").addEventListener("click",exportCSV);
-el("monthlyFilterBtn").addEventListener("click",loadMonthlyReport);
-el("monthlyExportBtn").addEventListener("click",exportMonthlyExcel);
-el("loadTaskBtn").addEventListener("click",loadTaskSubmissions);
-el("searchStudent").addEventListener("input",renderStudents);
+/* EVENT LISTENERS - PERBAIKAN LOGIN */
 
-el("taskTable").addEventListener("click",event=>{
- const button=event.target.closest("button[data-task-action]");
- if(!button)return;
- if(button.dataset.taskAction==="toggle")toggleTaskSubmission(button.dataset.id);
-});
+document.addEventListener("DOMContentLoaded", function () {
 
-el("password").addEventListener("keydown",event=>{
- if(event.key==="Enter")login();
-});
-document.querySelectorAll("[data-tab]").forEach(button=>{
- button.addEventListener("click",()=>openTab(button.dataset.tab));
-});
-el("studentTable").addEventListener("click",event=>{
- const button=event.target.closest("button[data-action]");
- if(!button)return;
- const id=button.dataset.id;
- if(button.dataset.action==="qr")showQR(id);
- if(button.dataset.action==="delete")deleteStudent(id);
+  const loginButton = document.getElementById("loginBtn");
+
+  if (loginButton) {
+    loginButton.onclick = function (event) {
+      event.preventDefault();
+      login();
+    };
+  }
+
+  const passwordInput = document.getElementById("password");
+
+  if (passwordInput) {
+    passwordInput.addEventListener("keydown", function(event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        login();
+      }
+    });
+  }
+
+  const logoutButton = document.getElementById("logoutBtn");
+  if (logoutButton) logoutButton.onclick = logout;
+
+  const addButton = document.getElementById("addStudentBtn");
+  if (addButton) addButton.onclick = addStudent;
+
+  const importButton = document.getElementById("importBtn");
+  if (importButton) importButton.onclick = importExcel;
+
+  const qrButton = document.getElementById("downloadAllQR");
+  if (qrButton) qrButton.onclick = downloadAllPDF;
+
+  const manualButton = document.getElementById("saveManualBtn");
+  if (manualButton) manualButton.onclick = manualAttendance;
+
+  const scanButton = document.getElementById("startScanBtn");
+  if (scanButton) scanButton.onclick = startScanner;
+
+  const stopButton = document.getElementById("stopScanBtn");
+  if (stopButton) stopButton.onclick = stopScanner;
+
+  const filterButton = document.getElementById("filterBtn");
+  if (filterButton) filterButton.onclick = loadReport;
+
+  const exportButton = document.getElementById("exportBtn");
+  if (exportButton) exportButton.onclick = exportCSV;
+
+  const monthlyButton = document.getElementById("monthlyFilterBtn");
+  if (monthlyButton) monthlyButton.onclick = loadMonthlyReport;
+
+  const monthlyExport = document.getElementById("monthlyExportBtn");
+  if (monthlyExport) monthlyExport.onclick = exportMonthlyExcel;
+
+  const taskButton = document.getElementById("loadTaskBtn");
+  if (taskButton) taskButton.onclick = loadTaskSubmissions;
+
+  document.querySelectorAll("[data-tab]").forEach(button => {
+    button.onclick = () => openTab(button.dataset.tab);
+  });
+
+  const search = document.getElementById("searchStudent");
+  if (search) search.oninput = renderStudents;
+
+  const taskTable = document.getElementById("taskTable");
+  if (taskTable) {
+    taskTable.onclick = function(event) {
+      const button = event.target.closest("button[data-task-action]");
+      if (button && button.dataset.taskAction === "toggle") {
+        toggleTaskSubmission(button.dataset.id);
+      }
+    };
+  }
+
+  const studentTable = document.getElementById("studentTable");
+  if (studentTable) {
+    studentTable.onclick = function(event) {
+      const button = event.target.closest("button[data-action]");
+      if (!button) return;
+
+      if (button.dataset.action === "qr") showQR(button.dataset.id);
+      if (button.dataset.action === "delete") deleteStudent(button.dataset.id);
+    };
+  }
+
 });
 
 /* TANGGAL DEFAULT */
