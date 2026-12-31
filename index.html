@@ -10,9 +10,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 
 <style>
 *{box-sizing:border-box}
@@ -402,7 +402,7 @@ async function login(){
  }
 }
 
-/* MEMBUKA APLIKASI - SUDAH DIPERBAIKI */
+/* MEMBUKA APLIKASI */
 
 async function showApp(){
  checkLogin();
@@ -410,11 +410,9 @@ async function showApp(){
  let namaGuru="";
  currentProfile=null;
 
- // Ambil nama dari metadata akun
  const metadata=currentUser.user_metadata||{};
  namaGuru=metadata.full_name||metadata.name||metadata.nama||"";
 
- // Ambil nama dari tabel profiles jika tersedia
  try{
   const {data,error}=await client
    .from("profiles")
@@ -434,7 +432,6 @@ async function showApp(){
   console.warn("Menggunakan nama dari akun:",error.message);
  }
 
- // Gunakan email jika nama belum tersedia
  if(!namaGuru){
   namaGuru=currentUser.email||"Guru";
  }
@@ -445,7 +442,6 @@ async function showApp(){
  el("loginPanel").classList.add("hidden");
  el("appPanel").classList.remove("hidden");
 
- // Muat data siswa dan absensi
  await loadData();
  await openTab("dashboard");
 }
@@ -653,8 +649,6 @@ function showQR(id){
 
 /* DOWNLOAD QR PER KELAS */
 
-/* DOWNLOAD QR PER KELAS - VERSI PERBAIKAN */
-
 async function downloadAllPDF(){
  const button=el("downloadAllQR");
 
@@ -686,7 +680,6 @@ async function downloadAllPDF(){
   const {jsPDF}=window.jspdf;
   const pdf=new jsPDF("p","mm","a4");
 
-  // Ambil kop sekolah
   let kop=null;
 
   try{
@@ -706,7 +699,6 @@ async function downloadAllPDF(){
 
   const kopInfo=pdf.getImageProperties(kop);
 
-  // Pengaturan kertas A4
   const marginX=8;
   const marginY=8;
   const gapX=4;
@@ -716,14 +708,10 @@ async function downloadAllPDF(){
   const perPage=columns*rows;
 
   const pageWidth=210;
-  const pageHeight=297;
-
   const cellWidth=(pageWidth-2*marginX-gapX)/2;
-  const cellHeight=(pageHeight-2*marginY-2*gapY)/3;
-
+  const cellHeight=(297-2*marginY-2*gapY)/3;
   const qrSize=43;
 
-  // Fungsi membuat QR sampai canvas benar-benar siap
   async function makeQR(payload){
    const container=document.createElement("div");
 
@@ -745,32 +733,21 @@ async function downloadAllPDF(){
     for(let attempt=0;attempt<50;attempt++){
      await wait(100);
      canvas=container.querySelector("canvas");
-
-     if(canvas&&canvas.width>0&&canvas.height>0){
-      break;
-     }
+     if(canvas&&canvas.width>0&&canvas.height>0)break;
     }
 
-    if(!canvas){
-     throw new Error("QR gagal dibuat untuk siswa "+payload);
-    }
+    if(!canvas)throw new Error("QR gagal dibuat untuk siswa "+payload);
 
     return canvas.toDataURL("image/png");
-
    }finally{
     container.remove();
    }
   }
 
-  // Proses semua siswa berdasarkan kelas
   for(let i=0;i<classStudents.length;i++){
-
    const student=classStudents[i];
 
-   // Halaman baru setiap 6 siswa
-   if(i>0&&i%perPage===0){
-    pdf.addPage();
-   }
+   if(i>0&&i%perPage===0)pdf.addPage();
 
    const position=i%perPage;
    const col=position%columns;
@@ -779,12 +756,10 @@ async function downloadAllPDF(){
    const x=marginX+col*(cellWidth+gapX);
    const y=marginY+row*(cellHeight+gapY);
 
-   // Bingkai kartu siswa
    pdf.setDrawColor(170,170,170);
    pdf.setLineWidth(0.3);
    pdf.roundedRect(x,y,cellWidth,cellHeight,2,2);
 
-   // Kop sekolah dengan ukuran proporsional
    const maxKopWidth=cellWidth-12;
    const maxKopHeight=13;
 
@@ -796,20 +771,11 @@ async function downloadAllPDF(){
    const kopWidth=kopInfo.width*scale;
    const kopHeight=kopInfo.height*scale;
 
-   pdf.addImage(
-    kop,
-    "PNG",
-    x+(cellWidth-kopWidth)/2,
-    y+3,
-    kopWidth,
-    kopHeight
-   );
+   pdf.addImage(kop,"PNG",x+(cellWidth-kopWidth)/2,y+3,kopWidth,kopHeight);
 
-   // Garis pemisah
    pdf.setDrawColor(100,100,100);
    pdf.line(x+5,y+19,x+cellWidth-5,y+19);
 
-   // Nama siswa
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(10);
    pdf.setTextColor(0,0,0);
@@ -817,59 +783,26 @@ async function downloadAllPDF(){
    const nama=String(student.nama||"-");
    const namaLines=pdf.splitTextToSize(nama,cellWidth-12);
 
-   pdf.text(
-    namaLines.slice(0,2),
-    x+cellWidth/2,
-    y+25,
-    {align:"center"}
-   );
+   pdf.text(namaLines.slice(0,2),x+cellWidth/2,y+25,{align:"center"});
 
-   // Kelas
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(9);
 
    const namaHeight=namaLines.length>1?7:0;
    const qrY=y+29+namaHeight;
 
-   // Buat QR siswa
    const qrImage=await makeQR("ABSENSI:"+student.id);
 
-   pdf.addImage(
-    qrImage,
-    "PNG",
-    x+(cellWidth-qrSize)/2,
-    qrY,
-    qrSize,
-    qrSize
-   );
+   pdf.addImage(qrImage,"PNG",x+(cellWidth-qrSize)/2,qrY,qrSize,qrSize);
 
-   // Keterangan siswa
    pdf.setFontSize(9);
-
-   pdf.text(
-    "Kelas: "+String(student.kelas||"-"),
-    x+cellWidth/2,
-    qrY+qrSize+6,
-    {align:"center"}
-   );
-
-   pdf.text(
-    "NIS: "+String(student.nis||"-"),
-    x+cellWidth/2,
-    qrY+qrSize+11,
-    {align:"center"}
-   );
+   pdf.text("Kelas: "+String(student.kelas||"-"),x+cellWidth/2,qrY+qrSize+6,{align:"center"});
+   pdf.text("NIS: "+String(student.nis||"-"),x+cellWidth/2,qrY+qrSize+11,{align:"center"});
   }
 
-  const fileName="QR_Siswa_Kelas_"+selectedClass+".pdf";
+  pdf.save("QR_Siswa_Kelas_"+selectedClass+".pdf");
 
-  pdf.save(fileName);
-
-  alert(
-   "Berhasil!\n"+
-   classStudents.length+" QR siswa kelas "+selectedClass+
-   " telah dibuat dalam PDF."
-  );
+  alert("Berhasil!\n"+classStudents.length+" QR siswa kelas "+selectedClass+" telah dibuat dalam PDF.");
 
  }catch(error){
   console.error("Download QR:",error);
@@ -928,9 +861,7 @@ async function importExcel(){
     continue;
    }
 
-   imported.push({
-    teacher_id:currentUser.id,nama,kelas,nis
-   });
+   imported.push({teacher_id:currentUser.id,nama,kelas,nis});
    existingNis.add(nis);
   }
 
@@ -1065,8 +996,7 @@ async function startScanner(){
      }
 
      await saveAttendance(student.id,"Hadir");
-     showMessage("scanMessage",
-      "BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR.");
+     showMessage("scanMessage","BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR.");
     }catch(error){
      showMessage("scanMessage","Gagal menyimpan: "+error.message,true);
     }finally{
@@ -1142,10 +1072,7 @@ async function loadReport(){
 
   reportRows=students
    .filter(s=>!kelas||normalizeClass(s.kelas)===normalizeClass(kelas))
-   .map(s=>({
-    ...s,
-    status:map.get(String(s.id))||"Belum Absen"
-   }));
+   .map(s=>({...s,status:map.get(String(s.id))||"Belum Absen"}));
 
   el("reportTable").innerHTML=reportRows.map((s,i)=>`
    <tr>
@@ -1157,8 +1084,7 @@ async function loadReport(){
    </tr>
   `).join("")||`<tr><td colspan="5">Tidak ada data siswa.</td></tr>`;
 
-  el("reportInfo").textContent=
-   "Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
+  el("reportInfo").textContent="Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
  }catch(error){
   console.error(error);
   el("reportInfo").textContent="Gagal mengambil rekap: "+error.message;
@@ -1291,7 +1217,6 @@ function renderMonthlyReport(){
   " | Alpa: "+totals.alpa;
 }
 
-
 /* DOWNLOAD EXCEL BULANAN DENGAN KOP SEKOLAH */
 
 async function exportMonthlyExcel(){
@@ -1320,7 +1245,6 @@ async function exportMonthlyExcel(){
    month:"long",year:"numeric"
   });
 
-  // Ambil gambar kop
   const response=await fetch("./kop.png");
   if(!response.ok)throw new Error("kop.png tidak ditemukan.");
 
@@ -1338,17 +1262,10 @@ async function exportMonthlyExcel(){
   const ws=workbook.addWorksheet("Rekap Absensi");
 
   ws.columns=[
-   {width:7},
-   {width:30},
-   {width:12},
-   {width:18},
-   {width:12},
-   {width:12},
-   {width:12},
-   {width:12}
+   {width:7},{width:30},{width:12},{width:18},
+   {width:12},{width:12},{width:12},{width:12}
   ];
 
-  // KOP SEKOLAH
   ws.mergeCells("A1:H5");
   for(let r=1;r<=5;r++)ws.getRow(r).height=22;
 
@@ -1362,7 +1279,6 @@ async function exportMonthlyExcel(){
    br:{col:8,row:5}
   });
 
-  // JUDUL
   ws.mergeCells("A7:H7");
   ws.getCell("A7").value="REKAP ABSENSI SISWA";
   ws.getCell("A7").font={bold:true,size:14};
@@ -1374,7 +1290,6 @@ async function exportMonthlyExcel(){
   ws.getCell("A8").font={bold:true,size:12};
   ws.getCell("A8").alignment={horizontal:"center"};
 
-  // INFORMASI REKAP
   ws.getCell("A10").value="Bulan";
   ws.getCell("B10").value=monthName;
   ws.getCell("A11").value="Kelas";
@@ -1383,12 +1298,7 @@ async function exportMonthlyExcel(){
   ws.getCell("A10").font={bold:true};
   ws.getCell("A11").font={bold:true};
 
-  // HEADER TABEL
-  const headers=[
-   "No","Nama Siswa","Kelas","NIS",
-   "Hadir","Izin","Sakit","Alpa"
-  ];
-
+  const headers=["No","Nama Siswa","Kelas","NIS","Hadir","Izin","Sakit","Alpa"];
   const headerRow=13;
   const header=ws.getRow(headerRow);
   header.values=headers;
@@ -1402,13 +1312,9 @@ async function exportMonthlyExcel(){
    fgColor:{argb:"FF075985"}
   };
 
-  // DATA REKAP ABSENSI
   monthlyRows.forEach(s=>{
    const row=ws.addRow([
-    s.no,
-    s.nama,
-    s.kelas,
-    s.nis,
+    s.no,s.nama,s.kelas,s.nis,
     Number(s.hadir)||0,
     Number(s.izin)||0,
     Number(s.sakit)||0,
@@ -1417,7 +1323,6 @@ async function exportMonthlyExcel(){
 
    row.height=22;
    row.alignment={vertical:"middle"};
-
    row.getCell(1).alignment={horizontal:"center"};
    row.getCell(3).alignment={horizontal:"center"};
    row.getCell(4).alignment={horizontal:"center"};
@@ -1427,7 +1332,6 @@ async function exportMonthlyExcel(){
    }
   });
 
-  // GARIS TABEL
   const lastDataRow=headerRow+monthlyRows.length;
 
   for(let r=headerRow;r<=lastDataRow;r++){
@@ -1441,7 +1345,6 @@ async function exportMonthlyExcel(){
    }
   }
 
-  // JUMLAH KEHADIRAN
   const totals=monthlyRows.reduce((a,s)=>({
    hadir:a.hadir+(Number(s.hadir)||0),
    izin:a.izin+(Number(s.izin)||0),
@@ -1450,14 +1353,8 @@ async function exportMonthlyExcel(){
   }),{hadir:0,izin:0,sakit:0,alpa:0});
 
   const totalRow=ws.addRow([
-   "",
-   "TOTAL KEHADIRAN",
-   "",
-   "",
-   totals.hadir,
-   totals.izin,
-   totals.sakit,
-   totals.alpa
+   "","TOTAL KEHADIRAN","","",
+   totals.hadir,totals.izin,totals.sakit,totals.alpa
   ]);
 
   totalRow.font={bold:true};
@@ -1472,7 +1369,6 @@ async function exportMonthlyExcel(){
    };
   }
 
-  // PENGATURAN CETAK
   ws.pageSetup={
    paperSize:ws.PAPER_SIZES.A4,
    orientation:"landscape",
@@ -1489,7 +1385,6 @@ async function exportMonthlyExcel(){
 
   ws.views=[{state:"frozen",ySplit:13}];
 
-  // SIMPAN EXCEL
   const buffer=await workbook.xlsx.writeBuffer();
   const fileBlob=new Blob([buffer],{
    type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -1514,258 +1409,7 @@ async function exportMonthlyExcel(){
   setBusy(button,false);
  }
 }
- 
-  // Memuat kop dari GitHub
-  const response=await fetch("./kop.png");
 
-  if(!response.ok){
-   throw new Error("File kop.png tidak ditemukan. Pastikan berada satu folder dengan index.html.");
-  }
-
-  const blob=await response.blob();
-
-  if(!blob.type.startsWith("image/")){
-   throw new Error("File kop.png bukan gambar yang valid.");
-  }
-
-  const reader=new FileReader();
-
-  const kopBase64=await new Promise((resolve,reject)=>{
-   reader.onload=()=>resolve(reader.result);
-   reader.onerror=()=>reject(new Error("Gagal membaca gambar kop."));
-   reader.readAsDataURL(blob);
-  });
-
-  // Membuat workbook
-  const workbook=new ExcelJS.Workbook();
-  workbook.creator="SD Islam Al Aziziyah";
-  workbook.subject="Rekap Absensi Siswa";
-  workbook.created=new Date();
-
-  const worksheet=workbook.addWorksheet("Rekap Bulanan");
-
-  // Lebar kolom
-  worksheet.columns=[
-   {width:7},
-   {width:30},
-   {width:12},
-   {width:18},
-   {width:12},
-   {width:12},
-   {width:12},
-   {width:12}
-  ];
-
-  // Ruang untuk kop
-  worksheet.mergeCells("A1:H5");
-
-  for(let i=1;i<=5;i++){
-   worksheet.getRow(i).height=22;
-  }
-
-  // Memasukkan gambar kop
-  const imageId=workbook.addImage({
-   base64:kopBase64,
-   extension:"png"
-  });
-
-  worksheet.addImage(imageId,{
-   tl:{col:0,row:0},
-   br:{col:8,row:5},
-   editAs:"oneCell"
-  });
-
-  // Judul laporan
-  worksheet.mergeCells("A7:H7");
-  worksheet.getCell("A7").value="REKAP ABSENSI SISWA";
-  worksheet.getCell("A7").font={
-   bold:true,
-   size:14
-  };
-  worksheet.getCell("A7").alignment={
-   horizontal:"center",
-   vertical:"middle"
-  };
-
-  worksheet.mergeCells("A8:H8");
-  worksheet.getCell("A8").value="SD ISLAM AL AZIZIYAH";
-  worksheet.getCell("A8").font={
-   bold:true,
-   size:12
-  };
-  worksheet.getCell("A8").alignment={
-   horizontal:"center"
-  };
-
-  worksheet.getCell("A10").value="Bulan";
-  worksheet.getCell("B10").value=monthName;
-
-  worksheet.getCell("A11").value="Kelas";
-  worksheet.getCell("B11").value=el("monthlyClass").value||"Semua Kelas";
-
-  // Header tabel
-  const headerRow=13;
-
-  const headers=[
-   "No",
-   "Nama Siswa",
-   "Kelas",
-   "NIS",
-   "Hadir",
-   "Izin",
-   "Sakit",
-   "Alpa"
-  ];
-
-  worksheet.addRow([]);
-  worksheet.addRow([]);
-  worksheet.addRow(headers);
-
-  const header=worksheet.getRow(headerRow);
-
-  header.font={
-   bold:true,
-   color:{argb:"FFFFFFFF"}
-  };
-
-  header.fill={
-   type:"pattern",
-   pattern:"solid",
-   fgColor:{argb:"FF075985"}
-  };
-
-  header.alignment={
-   horizontal:"center",
-   vertical:"middle"
-  };
-
-  header.height=25;
-
-  header.eachCell(cell=>{
-   cell.border={
-    top:{style:"thin"},
-    left:{style:"thin"},
-    bottom:{style:"thin"},
-    right:{style:"thin"}
-   };
-  });
-
-  // Isi data siswa
-  monthlyRows.forEach(s=>{
-   worksheet.addRow([
-    s.no,
-    s.nama,
-    s.kelas,
-    s.nis,
-    s.hadir,
-    s.izin,
-    s.sakit,
-    s.alpa
-   ]);
-  });
-
-  // Format tabel
-  for(let r=headerRow+1;r<=headerRow+monthlyRows.length;r++){
-   const row=worksheet.getRow(r);
-
-   row.eachCell(cell=>{
-    cell.border={
-     top:{style:"thin"},
-     left:{style:"thin"},
-     bottom:{style:"thin"},
-     right:{style:"thin"}
-    };
-
-    cell.alignment={
-     vertical:"middle",
-     horizontal:"center"
-    };
-   });
-
-   row.getCell(2).alignment={
-    vertical:"middle",
-    horizontal:"left"
-   };
-  }
-
-  // Baris total
-  const totalRow=headerRow+monthlyRows.length+1;
-
-  const totals=monthlyRows.reduce((a,s)=>({
-   hadir:a.hadir+s.hadir,
-   izin:a.izin+s.izin,
-   sakit:a.sakit+s.sakit,
-   alpa:a.alpa+s.alpa
-  }),{hadir:0,izin:0,sakit:0,alpa:0});
-
-  worksheet.addRow([
-   "",
-   "TOTAL",
-   "",
-   "",
-   totals.hadir,
-   totals.izin,
-   totals.sakit,
-   totals.alpa
-  ]);
-
-  worksheet.getRow(totalRow).font={bold:true};
-
-  worksheet.getRow(totalRow).eachCell(cell=>{
-   cell.border={
-    top:{style:"thin"},
-    left:{style:"thin"},
-    bottom:{style:"thin"},
-    right:{style:"thin"}
-   };
-  });
-
-  // Pengaturan cetak
-  worksheet.pageSetup={
-   paperSize:worksheet.PAPER_SIZES.A4,
-   orientation:"landscape",
-   fitToPage:true,
-   fitToWidth:1,
-   fitToHeight:0,
-   margins:{
-    left:0.25,
-    right:0.25,
-    top:0.5,
-    bottom:0.5,
-    header:0.2,
-    footer:0.2
-   }
-  };
-
-  // Download file
-  const buffer=await workbook.xlsx.writeBuffer();
-
-  const fileBlob=new Blob([buffer],{
-   type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-  });
-
-  const url=URL.createObjectURL(fileBlob);
-  const a=document.createElement("a");
-
-  a.href=url;
-  a.download="Rekap_Absensi_"+monthValue+".xlsx";
-
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-
-  setTimeout(()=>URL.revokeObjectURL(url),3000);
-
-  alert("Berhasil! Excel bulanan sudah dilengkapi kop sekolah.");
-
- }catch(error){
-  console.error("Ekspor Excel:",error);
-  alert("Gagal membuat Excel:\n"+error.message);
- }finally{
-  setBusy(button,false);
- }
-}
- 
 /* PINDAH TAB */
 
 async function openTab(tab){
