@@ -234,8 +234,6 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 </table>
 </div>
 <p class="small" id="taskInfo"></p>
-
-<!-- Tombol download rekap tugas -->
 <button id="exportTaskExcelBtn" class="green">Download Rekap Tugas Excel</button>
 <button id="exportTaskPdfBtn" class="red">Download Rekap Tugas PDF</button>
 </div>
@@ -248,7 +246,6 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <script>
 "use strict";
 
-/* KONFIGURASI SUPABASE */
 const SUPABASE_URL="https://eupamluxdwccgrwwiyuz.supabase.co";
 const SUPABASE_KEY="sb_publishable_xLMLFUlY79BhAQfiA2h8Vg_aBEUutxZ";
 
@@ -782,21 +779,24 @@ function exportTaskExcel(){
    [],
    ["No","Nama Siswa","Kelas","NIS","Status Pengumpulan"],
    ...taskRows.map((s,i)=>[
-    i+1,
-    s.nama,
-    s.kelas,
-    s.nis,
-    s.status
+    i+1,s.nama,s.kelas,s.nis,s.status
    ])
   ];
 
   const ws=XLSX.utils.aoa_to_sheet(data);
+
+  /* Lebar kolom Excel disesuaikan */
   ws["!cols"]=[
-   {wch:7},
-   {wch:30},
-   {wch:12},
-   {wch:18},
-   {wch:25}
+   {wch:8},
+   {wch:38},
+   {wch:15},
+   {wch:22},
+   {wch:30}
+  ];
+
+  ws["!merges"]=[
+   {s:{r:0,c:0},e:{r:0,c:4}},
+   {s:{r:1,c:0},e:{r:1,c:4}}
   ];
 
   const wb=XLSX.utils.book_new();
@@ -807,20 +807,23 @@ function exportTaskExcel(){
    wb,
    "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".xlsx"
   );
+
  }catch(e){
   console.error(e);
   alert("Gagal mengunduh Excel: "+e.message);
  }
 }
 
-/* DOWNLOAD REKAP TUGAS PDF */
+/* DOWNLOAD REKAP TUGAS PDF UKURAN F4 */
 function exportTaskPDF(){
  try{
   checkLogin();
+
   if(!taskRows.length){
    alert("Tampilkan daftar siswa untuk tugas terlebih dahulu.");
    return;
   }
+
   if(!window.jspdf){
    alert("Library PDF belum dimuat.");
    return;
@@ -834,25 +837,48 @@ function exportTaskPDF(){
   const belum=taskRows.length-sudah;
 
   const {jsPDF}=window.jspdf;
-  const pdf=new jsPDF("l","mm","a4");
 
-  const pageWidth=pdf.internal.pageSize.getWidth();
-  const pageHeight=pdf.internal.pageSize.getHeight();
+  /* F4 = 215 x 330 mm, posisi potret */
+  const pdf=new jsPDF({
+   orientation:"portrait",
+   unit:"mm",
+   format:[215,330]
+  });
 
-  const margin=12;
-  const colWidths=[12,75,25,35,55];
-  const headers=["No","Nama Siswa","Kelas","NIS","Status Pengumpulan"];
+  const pageWidth=215;
+  const pageHeight=330;
+  const margin=10;
+
+  /* Total lebar kolom 195 mm */
+  const colWidths=[12,78,22,32,51];
+
+  const headers=[
+   "No",
+   "Nama Siswa",
+   "Kelas",
+   "NIS",
+   "Status Pengumpulan"
+  ];
 
   function drawHeader(){
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(15);
-   pdf.text("REKAP PENGUMPULAN TUGAS SISWA",pageWidth/2,15,{align:"center"});
+   pdf.text(
+    "REKAP PENGUMPULAN TUGAS SISWA",
+    pageWidth/2,15,
+    {align:"center"}
+   );
 
    pdf.setFontSize(12);
-   pdf.text("SD ISLAM AL AZIZIYAH",pageWidth/2,22,{align:"center"});
+   pdf.text(
+    "SD ISLAM AL AZIZIYAH",
+    pageWidth/2,22,
+    {align:"center"}
+   );
 
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(10);
+
    pdf.text("Nama Tugas: "+title,margin,32);
    pdf.text("Tanggal: "+date,margin,39);
    pdf.text("Kelas: "+kelas,margin,46);
@@ -863,6 +889,7 @@ function exportTaskPDF(){
 
    let x=margin;
    const y=62;
+
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(9);
    pdf.setFillColor(224,242,254);
@@ -918,7 +945,10 @@ function exportTaskPDF(){
   });
 
   const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
-  pdf.save("Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf");
+
+  pdf.save(
+   "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf"
+  );
 
  }catch(e){
   console.error(e);
