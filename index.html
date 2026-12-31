@@ -1850,21 +1850,23 @@ async function exportTaskPDF(preview=false){
   preview?"previewTaskPdfBtn":"exportTaskPdfBtn"
  );
 
- /*
-  * Buka jendela preview lebih dahulu agar
-  * tidak diblokir oleh browser.
-  */
  if(preview){
   previewWindow=window.open("about:blank","_blank");
 
   if(!previewWindow){
-   alert("Izinkan pop-up browser.");
+   alert("Izinkan pop-up browser untuk membuka preview PDF.");
    return;
   }
 
-  previewWindow.document.write(
-   "<!DOCTYPE html><html><body style='font-family:Arial;text-align:center;padding:30px'>Sedang membuat PDF...</body></html>"
-  );
+  previewWindow.document.write(`
+   <!DOCTYPE html>
+   <html>
+   <head><title>Preview PDF</title></head>
+   <body style="font-family:Arial;text-align:center;padding:30px">
+    Sedang membuat PDF...
+   </body>
+   </html>
+  `);
  }
 
  try{
@@ -1872,7 +1874,7 @@ async function exportTaskPDF(preview=false){
 
   if(!taskRows.length){
    throw new Error(
-    "Tampilkan daftar siswa terlebih dahulu."
+    "Tampilkan daftar siswa untuk tugas terlebih dahulu."
    );
   }
 
@@ -1881,7 +1883,7 @@ async function exportTaskPDF(preview=false){
   const kelas=el("taskClass").value;
 
   if(!title||!date||!kelas){
-   throw new Error("Lengkapi data tugas.");
+   throw new Error("Lengkapi nama tugas, tanggal, dan kelas.");
   }
 
   if(!window.jspdf){
@@ -1892,11 +1894,7 @@ async function exportTaskPDF(preview=false){
 
   const {jsPDF}=window.jspdf;
 
-  /*
-   * UKURAN KERTAS F4:
-   * Lebar 210 mm
-   * Tinggi 330 mm
-   */
+  // Ukuran kertas F4 portrait
   const PAGE_WIDTH=210;
   const PAGE_HEIGHT=330;
   const MARGIN=10;
@@ -1905,13 +1903,11 @@ async function exportTaskPDF(preview=false){
   const pdf=new jsPDF({
    orientation:"portrait",
    unit:"mm",
-   format:[PAGE_WIDTH,PAGE_HEIGHT]
+   format:[210,330],
+   compress:true
   });
 
-  /*
-   * Total lebar kolom 190 mm.
-   * Sama dengan lebar halaman dikurangi margin kiri-kanan.
-   */
+  // Jumlah lebar kolom tepat 190 mm
   const colWidths=[12,75,22,32,49];
 
   const headers=[
@@ -1928,51 +1924,41 @@ async function exportTaskPDF(preview=false){
 
   const belum=taskRows.length-sudah;
 
+  // Memuat kop sekolah dari folder index.html
   let kopData=null;
+  let kopFormat="PNG";
 
-  /*
-   * Memuat kop.png dari folder yang sama
-   * dengan index.html.
-   */
   try{
-   const response=await fetch("./kop.png");
+   const response=await fetch("./kop.png",{cache:"no-cache"});
 
    if(response.ok){
     const blob=await response.blob();
 
     kopData=await new Promise((resolve,reject)=>{
      const reader=new FileReader();
-
      reader.onload=()=>resolve(reader.result);
      reader.onerror=reject;
-
      reader.readAsDataURL(blob);
     });
+
+    if(blob.type==="image/jpeg"){
+     kopFormat="JPEG";
+    }
    }
   }catch(e){
-   console.warn(
-    "Kop sekolah tidak ditemukan:",
-    e
-   );
+   console.warn("Kop sekolah tidak ditemukan:",e);
   }
 
-  /*
-   * GAMBAR HEADER HALAMAN
-   * Dipanggil ulang pada setiap halaman.
-   */
+  // Menggambar kop dan judul setiap halaman
   function drawHeader(){
 
    let y=12;
 
-   /*
-    * Kop sekolah
-    */
    if(kopData){
     try{
      const props=pdf.getImageProperties(kopData);
 
      const imageWidth=TABLE_WIDTH;
-
      const imageHeight=Math.min(
       imageWidth*props.height/props.width,
       38
@@ -1980,7 +1966,7 @@ async function exportTaskPDF(preview=false){
 
      pdf.addImage(
       kopData,
-      "PNG",
+      kopFormat,
       MARGIN,
       8,
       imageWidth,
@@ -1990,86 +1976,89 @@ async function exportTaskPDF(preview=false){
      y=8+imageHeight+7;
 
     }catch(e){
-     console.warn("Gagal memasang kop:",e);
+     console.warn("Gagal memasang kop sekolah:",e);
     }
    }
 
-   /*
-    * Judul laporan
-    */
+   // Judul
    pdf.setTextColor(0,0,0);
    pdf.setFont("helvetica","bold");
-   pdf.setFontSize(14);
+   pdf.setFontSize(13);
+
+   const titleLines=pdf.splitTextToSize(
+    "REKAP PENGUMPULAN TUGAS SISWA",
+    TABLE_WIDTH
+   );
 
    pdf.text(
-    "REKAP PENGUMPULAN TUGAS SISWA",
+    titleLines,
     PAGE_WIDTH/2,
     y+5,
     {align:"center"}
    );
 
-   /*
-    * Informasi tugas
-    */
-   pdf.setFont("helvetica","normal");
-   pdf.setFontSize(10);
+   y+=Math.max(8,titleLines.length*6);
 
-   pdf.text(
+   // Informasi tugas
+   pdf.setFont("helvetica","normal");
+   pdf.setFontSize(9);
+
+   const taskLines=pdf.splitTextToSize(
     "Nama Tugas: "+title,
-    MARGIN,
-    y+14
+    TABLE_WIDTH
    );
+
+   pdf.text(taskLines,MARGIN,y+5);
+   y+=Math.max(7,taskLines.length*4);
 
    pdf.text(
     "Tanggal: "+formatDate(date),
     MARGIN,
-    y+21
+    y+5
    );
+
+   y+=7;
 
    pdf.text(
     "Kelas: "+kelas,
     MARGIN,
-    y+28
+    y+5
    );
 
-   /*
-    * Ringkasan
-    */
+   y+=9;
+
+   // Ringkasan
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(9);
 
    pdf.text(
     "Total Siswa: "+taskRows.length,
     MARGIN,
-    y+36
+    y+4
    );
 
    pdf.text(
     "Sudah Mengumpulkan: "+sudah,
     65,
-    y+36
+    y+4
    );
 
    pdf.text(
     "Belum Mengumpulkan: "+belum,
     135,
-    y+36
+    y+4
    );
 
-   /*
-    * POSISI HEADER TABEL
-    */
-   const tableY=y+43;
+   y+=11;
 
+   // Kepala tabel
    let x=MARGIN;
+   const tableY=y;
 
    pdf.setDrawColor(0,0,0);
-   pdf.setLineWidth(0.35);
+   pdf.setLineWidth(0.3);
    pdf.setFillColor(224,242,254);
 
-   /*
-    * GAMBAR KOTAK HEADER
-    */
    for(let i=0;i<headers.length;i++){
 
     pdf.rect(
@@ -2083,27 +2072,24 @@ async function exportTaskPDF(preview=false){
     x+=colWidths[i];
    }
 
-   /*
-    * TULISAN HEADER
-    */
    x=MARGIN;
 
-   pdf.setTextColor(0,0,0);
    pdf.setFont("helvetica","bold");
-   pdf.setFontSize(9);
+   pdf.setFontSize(8);
+   pdf.setTextColor(0,0,0);
 
    for(let i=0;i<headers.length;i++){
 
-    const centerX=x+(colWidths[i]/2);
+    const lines=pdf.splitTextToSize(
+     headers[i],
+     colWidths[i]-2
+    );
 
     pdf.text(
-     headers[i],
-     centerX,
+     lines,
+     x+colWidths[i]/2,
      tableY+7,
-     {
-      align:"center",
-      maxWidth:colWidths[i]-2
-     }
+     {align:"center"}
     );
 
     x+=colWidths[i];
@@ -2112,14 +2098,22 @@ async function exportTaskPDF(preview=false){
    return tableY+11;
   }
 
-  /*
-   * FOOTER SETIAP HALAMAN
-   */
+  // Footer setiap halaman
   function drawFooter(){
+
+   pdf.setDrawColor(180,180,180);
+   pdf.setLineWidth(0.2);
+
+   pdf.line(
+    MARGIN,
+    PAGE_HEIGHT-13,
+    PAGE_WIDTH-MARGIN,
+    PAGE_HEIGHT-13
+   );
 
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(8);
-   pdf.setTextColor(0,0,0);
+   pdf.setTextColor(70,70,70);
 
    pdf.text(
     "SD Islam Al Aziziyah",
@@ -2129,14 +2123,13 @@ async function exportTaskPDF(preview=false){
    );
   }
 
-  /*
-   * HEADER HALAMAN PERTAMA
-   */
+  // Header halaman pertama
   let y=drawHeader();
 
-  /*
-   * CETAK DATA SISWA
-   */
+  // Area maksimum isi tabel
+  const bottomLimit=PAGE_HEIGHT-17;
+
+  // Cetak seluruh data siswa
   for(let i=0;i<taskRows.length;i++){
 
    const s=taskRows[i];
@@ -2149,31 +2142,25 @@ async function exportTaskPDF(preview=false){
     String(s.status||"Belum Mengumpulkan")
    ];
 
-   /*
-    * Pecah teks jika terlalu panjang.
-    */
-   const wrapped=cells.map((value,index)=>{
-    return pdf.splitTextToSize(
+   const wrapped=cells.map((value,index)=>
+    pdf.splitTextToSize(
      value,
      colWidths[index]-4
-    );
-   });
+    )
+   );
 
    const rowHeight=Math.max(
     10,
     ...wrapped.map(lines=>lines.length*4+4)
    );
 
-   /*
-    * Jika baris tidak muat, buat halaman baru.
-    * Header tabel otomatis digambar ulang.
-    */
-   if(y+rowHeight>PAGE_HEIGHT-15){
+   // Jika baris tidak muat, pindah halaman
+   if(y+rowHeight>bottomLimit){
 
     drawFooter();
 
     pdf.addPage(
-     [PAGE_WIDTH,PAGE_HEIGHT],
+     [210,330],
      "portrait"
     );
 
@@ -2184,9 +2171,6 @@ async function exportTaskPDF(preview=false){
 
    for(let index=0;index<cells.length;index++){
 
-    /*
-     * Kotak isi tabel.
-     */
     pdf.setDrawColor(0,0,0);
     pdf.setLineWidth(0.25);
     pdf.setFillColor(255,255,255);
@@ -2199,17 +2183,18 @@ async function exportTaskPDF(preview=false){
      "FD"
     );
 
-    /*
-     * Tulisan isi tabel.
-     */
-    pdf.setTextColor(0,0,0);
     pdf.setFont("helvetica","normal");
-    pdf.setFontSize(9);
+    pdf.setFontSize(8);
+    pdf.setTextColor(0,0,0);
+
+    // Posisi vertikal teks di tengah baris
+    const textHeight=wrapped[index].length*4;
+    const textY=y+(rowHeight-textHeight)/2+3;
 
     pdf.text(
      wrapped[index],
      x+2,
-     y+5
+     textY
     );
 
     x+=colWidths[index];
@@ -2218,24 +2203,21 @@ async function exportTaskPDF(preview=false){
    y+=rowHeight;
   }
 
-  /*
-   * Footer halaman terakhir.
-   */
+  // Footer halaman terakhir
   drawFooter();
 
-  /*
-   * NAMA FILE PDF
-   */
+  // Nama file
+  const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
+
   const filename=
    "Rekap_Tugas_"+
-   title.replace(/[^a-z0-9]/gi,"_")+
-   "_"+date+
-   "_"+kelas+
+   safeTitle+
+   "_"+
+   date+
+   "_"+
+   kelas+
    ".pdf";
 
-  /*
-   * PREVIEW PDF
-   */
   if(preview){
 
    const blob=pdf.output("blob");
@@ -2247,14 +2229,12 @@ async function exportTaskPDF(preview=false){
    setTimeout(()=>{
     if(objectUrl){
      URL.revokeObjectURL(objectUrl);
+     objectUrl=null;
     }
    },600000);
 
   }else{
 
-   /*
-    * DOWNLOAD PDF
-    */
    pdf.save(filename);
   }
 
