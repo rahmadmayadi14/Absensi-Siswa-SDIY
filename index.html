@@ -478,6 +478,43 @@ async function showApp(){
  }
 }
 
+
+/* FUNGSI MENAMPILKAN APLIKASI */
+window.showApp = async function(){
+    try {
+        if (!currentUser) {
+            throw new Error("Sesi guru tidak ditemukan.");
+        }
+
+        document.getElementById("loginPanel").classList.add("hidden");
+        document.getElementById("appPanel").classList.remove("hidden");
+
+        await ensureTeacherProfile();
+
+        document.getElementById("teacherName").textContent =
+            currentProfile.nama || currentUser.email || "Guru";
+
+        await loadData();
+
+        document.getElementById("loginPanel").classList.add("hidden");
+        document.getElementById("appPanel").classList.remove("hidden");
+
+    } catch (error) {
+        console.error(error);
+
+        document.getElementById("appPanel").classList.add("hidden");
+        document.getElementById("loginPanel").classList.remove("hidden");
+
+        showMessage(
+            "loginMessage",
+            "Gagal memuat aplikasi: " + error.message,
+            true
+        );
+
+        throw error;
+    }
+};
+
 /* =====================================
    LOGIN
 ===================================== */
