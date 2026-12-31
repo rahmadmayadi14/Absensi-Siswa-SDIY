@@ -12,7 +12,6 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 
 <style>
 *{box-sizing:border-box}
@@ -89,7 +88,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
 <div>
 <strong id="teacherName">Guru</strong>
-<div class="small">Guru SD Islam Al Aziziyah</div>
+<div class="small">SD Islam Al Aziziyah</div>
 </div>
 <button id="logoutBtn" class="red">Keluar</button>
 </div>
@@ -402,7 +401,7 @@ async function login(){
  }
 }
 
-/* MEMBUKA APLIKASI */
+/* MEMBUKA APLIKASI - SUDAH DIPERBAIKI */
 
 async function showApp(){
  checkLogin();
@@ -410,9 +409,11 @@ async function showApp(){
  let namaGuru="";
  currentProfile=null;
 
+ // Ambil nama dari metadata akun
  const metadata=currentUser.user_metadata||{};
  namaGuru=metadata.full_name||metadata.name||metadata.nama||"";
 
+ // Ambil nama dari tabel profiles jika tersedia
  try{
   const {data,error}=await client
    .from("profiles")
@@ -432,6 +433,7 @@ async function showApp(){
   console.warn("Menggunakan nama dari akun:",error.message);
  }
 
+ // Gunakan email jika nama belum tersedia
  if(!namaGuru){
   namaGuru=currentUser.email||"Guru";
  }
@@ -442,6 +444,7 @@ async function showApp(){
  el("loginPanel").classList.add("hidden");
  el("appPanel").classList.remove("hidden");
 
+ // Muat data siswa dan absensi
  await loadData();
  await openTab("dashboard");
 }
@@ -656,157 +659,111 @@ async function downloadAllPDF(){
   checkLogin();
 
   const selectedClass=el("qrClass").value;
-
   if(!selectedClass){
-   alert("Silakan pilih kelas terlebih dahulu.");
+   alert("Pilih kelas terlebih dahulu!");
    return;
   }
 
-  if(!window.jspdf || !window.QRCode){
-   throw new Error("Library QR Code atau PDF belum berhasil dimuat.");
+  if(!window.jspdf||!window.QRCode){
+   alert("Library PDF atau QR belum dimuat.");
+   return;
   }
 
-  const classStudents=students
-   .filter(s=>normalizeClass(s.kelas)===normalizeClass(selectedClass))
-   .sort((a,b)=>String(a.nama).localeCompare(String(b.nama)));
+  const classStudents=students.filter(s=>
+   normalizeClass(s.kelas)===normalizeClass(selectedClass)
+  );
 
   if(!classStudents.length){
-   alert("Tidak ada siswa pada kelas "+selectedClass+".");
+   alert("Belum ada siswa di kelas "+selectedClass+".");
    return;
   }
 
-  setBusy(button,true,"Membuat PDF...");
+  setBusy(button,true,"Membuat QR...");
 
   const {jsPDF}=window.jspdf;
   const pdf=new jsPDF("p","mm","a4");
 
-  let kop=null;
-
-  try{
-   const response=await fetch("./kop.png");
-   if(!response.ok)throw new Error("File kop.png tidak ditemukan.");
-   const blob=await response.blob();
-
-   kop=await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result);
-    reader.onerror=reject;
-    reader.readAsDataURL(blob);
-   });
-  }catch(error){
-   throw new Error("Gagal memuat kop sekolah. Pastikan kop.png sudah diunggah bersama index.html.");
-  }
-
-  const kopInfo=pdf.getImageProperties(kop);
-
-  const marginX=8;
-  const marginY=8;
-  const gapX=4;
-  const gapY=4;
   const columns=2;
-  const rows=3;
-  const perPage=columns*rows;
+  const perPage=6;
+  const marginX=12;
+  const marginY=12;
+  const cellWidth=93;
+  const cellHeight=91;
+  const qrSize=45;
 
-  const pageWidth=210;
-  const cellWidth=(pageWidth-2*marginX-gapX)/2;
-  const cellHeight=(297-2*marginY-2*gapY)/3;
-  const qrSize=43;
-
-  async function makeQR(payload){
-   const container=document.createElement("div");
-
-   container.style.position="fixed";
-   container.style.left="-10000px";
-   container.style.top="0";
-   document.body.appendChild(container);
+  async function createQR(text){
+   const box=document.createElement("div");
+   box.style.position="fixed";
+   box.style.left="-9999px";
+   document.body.appendChild(box);
 
    try{
-    new QRCode(container,{
-     text:payload,
-     width:400,
-     height:400,
+    new QRCode(box,{
+     text,width:400,height:400,
      correctLevel:QRCode.CorrectLevel.H
     });
 
-    let canvas=null;
-
-    for(let attempt=0;attempt<50;attempt++){
+    for(let i=0;i<40;i++){
      await wait(100);
-     canvas=container.querySelector("canvas");
-     if(canvas&&canvas.width>0&&canvas.height>0)break;
+
+     const canvas=box.querySelector("canvas");
+     if(canvas)return canvas.toDataURL("image/png");
+
+     const img=box.querySelector("img");
+     if(img&&img.complete&&img.naturalWidth){
+      const c=document.createElement("canvas");
+      c.width=img.naturalWidth;
+      c.height=img.naturalHeight;
+      c.getContext("2d").drawImage(img,0,0);
+      return c.toDataURL("image/png");
+     }
     }
-
-    if(!canvas)throw new Error("QR gagal dibuat untuk siswa "+payload);
-
-    return canvas.toDataURL("image/png");
+    throw new Error("Gagal membuat QR siswa.");
    }finally{
-    container.remove();
+    box.remove();
    }
   }
 
   for(let i=0;i<classStudents.length;i++){
-   const student=classStudents[i];
+   const s=classStudents[i];
 
    if(i>0&&i%perPage===0)pdf.addPage();
 
    const position=i%perPage;
    const col=position%columns;
    const row=Math.floor(position/columns);
+   const x=marginX+col*cellWidth;
+   const y=marginY+row*cellHeight;
 
-   const x=marginX+col*(cellWidth+gapX);
-   const y=marginY+row*(cellHeight+gapY);
-
-   pdf.setDrawColor(170,170,170);
-   pdf.setLineWidth(0.3);
-   pdf.roundedRect(x,y,cellWidth,cellHeight,2,2);
-
-   const maxKopWidth=cellWidth-12;
-   const maxKopHeight=13;
-
-   const scale=Math.min(
-    maxKopWidth/kopInfo.width,
-    maxKopHeight/kopInfo.height
-   );
-
-   const kopWidth=kopInfo.width*scale;
-   const kopHeight=kopInfo.height*scale;
-
-   pdf.addImage(kop,"PNG",x+(cellWidth-kopWidth)/2,y+3,kopWidth,kopHeight);
-
-   pdf.setDrawColor(100,100,100);
-   pdf.line(x+5,y+19,x+cellWidth-5,y+19);
+   pdf.setDrawColor(180);
+   pdf.roundedRect(x,y,cellWidth-4,cellHeight-4,3,3);
 
    pdf.setFont("helvetica","bold");
+   pdf.setFontSize(11);
+   pdf.text("SD ISLAM AL AZIZIYAH",x+(cellWidth-4)/2,y+9,{align:"center"});
+
+   const qr=await createQR("ABSENSI:"+s.id);
+   const qrX=x+(cellWidth-4-qrSize)/2;
+   const qrY=y+13;
+
+   pdf.addImage(qr,"PNG",qrX,qrY,qrSize,qrSize);
+
    pdf.setFontSize(10);
-   pdf.setTextColor(0,0,0);
-
-   const nama=String(student.nama||"-");
-   const namaLines=pdf.splitTextToSize(nama,cellWidth-12);
-
-   pdf.text(namaLines.slice(0,2),x+cellWidth/2,y+25,{align:"center"});
+   pdf.text(String(s.nama||"-"),x+(cellWidth-4)/2,qrY+qrSize+8,{
+    align:"center",maxWidth:cellWidth-14
+   });
 
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(9);
-
-   const namaHeight=namaLines.length>1?7:0;
-   const qrY=y+29+namaHeight;
-
-   const qrImage=await makeQR("ABSENSI:"+student.id);
-
-   pdf.addImage(qrImage,"PNG",x+(cellWidth-qrSize)/2,qrY,qrSize,qrSize);
-
-   pdf.setFontSize(9);
-   pdf.text("Kelas: "+String(student.kelas||"-"),x+cellWidth/2,qrY+qrSize+6,{align:"center"});
-   pdf.text("NIS: "+String(student.nis||"-"),x+cellWidth/2,qrY+qrSize+11,{align:"center"});
+   pdf.text("Kelas: "+String(s.kelas||"-"),x+(cellWidth-4)/2,qrY+qrSize+15,{align:"center"});
+   pdf.text("NIS: "+String(s.nis||"-"),x+(cellWidth-4)/2,qrY+qrSize+21,{align:"center"});
   }
 
-  pdf.save("QR_Siswa_Kelas_"+selectedClass+".pdf");
-
-  alert("Berhasil!\n"+classStudents.length+" QR siswa kelas "+selectedClass+" telah dibuat dalam PDF.");
-
+  pdf.save("QR_KELAS_"+selectedClass+".pdf");
+  alert("Berhasil mengunduh "+classStudents.length+" QR siswa kelas "+selectedClass+".");
  }catch(error){
-  console.error("Download QR:",error);
-  alert("Gagal mengunduh QR:\n"+error.message);
+  console.error(error);
+  alert("Download gagal: "+error.message);
  }finally{
   setBusy(button,false);
  }
@@ -861,7 +818,9 @@ async function importExcel(){
     continue;
    }
 
-   imported.push({teacher_id:currentUser.id,nama,kelas,nis});
+   imported.push({
+    teacher_id:currentUser.id,nama,kelas,nis
+   });
    existingNis.add(nis);
   }
 
@@ -996,7 +955,8 @@ async function startScanner(){
      }
 
      await saveAttendance(student.id,"Hadir");
-     showMessage("scanMessage","BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR.");
+     showMessage("scanMessage",
+      "BERHASIL! "+student.nama+" ("+student.kelas+") tercatat HADIR.");
     }catch(error){
      showMessage("scanMessage","Gagal menyimpan: "+error.message,true);
     }finally{
@@ -1072,7 +1032,10 @@ async function loadReport(){
 
   reportRows=students
    .filter(s=>!kelas||normalizeClass(s.kelas)===normalizeClass(kelas))
-   .map(s=>({...s,status:map.get(String(s.id))||"Belum Absen"}));
+   .map(s=>({
+    ...s,
+    status:map.get(String(s.id))||"Belum Absen"
+   }));
 
   el("reportTable").innerHTML=reportRows.map((s,i)=>`
    <tr>
@@ -1084,7 +1047,8 @@ async function loadReport(){
    </tr>
   `).join("")||`<tr><td colspan="5">Tidak ada data siswa.</td></tr>`;
 
-  el("reportInfo").textContent="Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
+  el("reportInfo").textContent=
+   "Tanggal: "+formatDate(tanggal)+" | Total siswa: "+reportRows.length;
  }catch(error){
   console.error(error);
   el("reportInfo").textContent="Gagal mengambil rekap: "+error.message;
@@ -1217,16 +1181,16 @@ function renderMonthlyReport(){
   " | Alpa: "+totals.alpa;
 }
 
-/* DOWNLOAD EXCEL BULANAN DENGAN KOP SEKOLAH */
+/* DOWNLOAD EXCEL BULANAN */
 
-async function exportMonthlyExcel(){
+function exportMonthlyExcel(){
  if(!monthlyRows.length){
-  alert("Tampilkan rekap bulanan terlebih dahulu.");
+  alert("Tidak ada data rekap untuk diunduh.");
   return;
  }
 
- if(!window.ExcelJS){
-  alert("Library ExcelJS belum dimuat.");
+ if(!window.XLSX){
+  alert("Library Excel belum dimuat.");
   return;
  }
 
@@ -1236,178 +1200,32 @@ async function exportMonthlyExcel(){
   return;
  }
 
- const button=el("monthlyExportBtn");
- setBusy(button,true,"Membuat Excel...");
+ const [year,month]=monthValue.split("-").map(Number);
+ const monthName=new Date(year,month-1,1).toLocaleDateString("id-ID",{
+  month:"long",year:"numeric"
+ });
 
- try{
-  const [year,month]=monthValue.split("-").map(Number);
-  const monthName=new Date(year,month-1,1).toLocaleDateString("id-ID",{
-   month:"long",year:"numeric"
-  });
+ const data=[
+  ["REKAP ABSENSI SISWA"],
+  ["SD ISLAM AL AZIZIYAH"],
+  ["Bulan",monthName],
+  ["Kelas",el("monthlyClass").value||"Semua Kelas"],
+  [],
+  ["No","Nama Siswa","Kelas","NIS","Hadir","Izin","Sakit","Alpa"],
+  ...monthlyRows.map(s=>[
+   s.no,s.nama,s.kelas,s.nis,s.hadir,s.izin,s.sakit,s.alpa
+  ])
+ ];
 
-  const response=await fetch("./kop.png");
-  if(!response.ok)throw new Error("kop.png tidak ditemukan.");
+ const worksheet=XLSX.utils.aoa_to_sheet(data);
+ worksheet["!cols"]=[
+  {wch:6},{wch:28},{wch:10},{wch:16},
+  {wch:10},{wch:10},{wch:10},{wch:10}
+ ];
 
-  const kopBlob=await response.blob();
-  const kopData=await new Promise((resolve,reject)=>{
-   const reader=new FileReader();
-   reader.onload=()=>resolve(reader.result);
-   reader.onerror=reject;
-   reader.readAsDataURL(kopBlob);
-  });
-
-  const workbook=new ExcelJS.Workbook();
-  workbook.creator="SD Islam Al Aziziyah";
-
-  const ws=workbook.addWorksheet("Rekap Absensi");
-
-  ws.columns=[
-   {width:7},{width:30},{width:12},{width:18},
-   {width:12},{width:12},{width:12},{width:12}
-  ];
-
-  ws.mergeCells("A1:H5");
-  for(let r=1;r<=5;r++)ws.getRow(r).height=22;
-
-  const imageId=workbook.addImage({
-   base64:kopData,
-   extension:"png"
-  });
-
-  ws.addImage(imageId,{
-   tl:{col:0,row:0},
-   br:{col:8,row:5}
-  });
-
-  ws.mergeCells("A7:H7");
-  ws.getCell("A7").value="REKAP ABSENSI SISWA";
-  ws.getCell("A7").font={bold:true,size:14};
-  ws.getCell("A7").alignment={horizontal:"center",vertical:"middle"};
-  ws.getRow(7).height=25;
-
-  ws.mergeCells("A8:H8");
-  ws.getCell("A8").value="SD ISLAM AL AZIZIYAH";
-  ws.getCell("A8").font={bold:true,size:12};
-  ws.getCell("A8").alignment={horizontal:"center"};
-
-  ws.getCell("A10").value="Bulan";
-  ws.getCell("B10").value=monthName;
-  ws.getCell("A11").value="Kelas";
-  ws.getCell("B11").value=el("monthlyClass").value||"Semua Kelas";
-
-  ws.getCell("A10").font={bold:true};
-  ws.getCell("A11").font={bold:true};
-
-  const headers=["No","Nama Siswa","Kelas","NIS","Hadir","Izin","Sakit","Alpa"];
-  const headerRow=13;
-  const header=ws.getRow(headerRow);
-  header.values=headers;
-
-  header.height=28;
-  header.font={bold:true,color:{argb:"FFFFFFFF"}};
-  header.alignment={horizontal:"center",vertical:"middle"};
-  header.fill={
-   type:"pattern",
-   pattern:"solid",
-   fgColor:{argb:"FF075985"}
-  };
-
-  monthlyRows.forEach(s=>{
-   const row=ws.addRow([
-    s.no,s.nama,s.kelas,s.nis,
-    Number(s.hadir)||0,
-    Number(s.izin)||0,
-    Number(s.sakit)||0,
-    Number(s.alpa)||0
-   ]);
-
-   row.height=22;
-   row.alignment={vertical:"middle"};
-   row.getCell(1).alignment={horizontal:"center"};
-   row.getCell(3).alignment={horizontal:"center"};
-   row.getCell(4).alignment={horizontal:"center"};
-
-   for(let c=5;c<=8;c++){
-    row.getCell(c).alignment={horizontal:"center"};
-   }
-  });
-
-  const lastDataRow=headerRow+monthlyRows.length;
-
-  for(let r=headerRow;r<=lastDataRow;r++){
-   for(let c=1;c<=8;c++){
-    ws.getCell(r,c).border={
-     top:{style:"thin"},
-     bottom:{style:"thin"},
-     left:{style:"thin"},
-     right:{style:"thin"}
-    };
-   }
-  }
-
-  const totals=monthlyRows.reduce((a,s)=>({
-   hadir:a.hadir+(Number(s.hadir)||0),
-   izin:a.izin+(Number(s.izin)||0),
-   sakit:a.sakit+(Number(s.sakit)||0),
-   alpa:a.alpa+(Number(s.alpa)||0)
-  }),{hadir:0,izin:0,sakit:0,alpa:0});
-
-  const totalRow=ws.addRow([
-   "","TOTAL KEHADIRAN","","",
-   totals.hadir,totals.izin,totals.sakit,totals.alpa
-  ]);
-
-  totalRow.font={bold:true};
-  totalRow.height=25;
-
-  for(let c=1;c<=8;c++){
-   totalRow.getCell(c).border={
-    top:{style:"thin"},
-    bottom:{style:"thin"},
-    left:{style:"thin"},
-    right:{style:"thin"}
-   };
-  }
-
-  ws.pageSetup={
-   paperSize:ws.PAPER_SIZES.A4,
-   orientation:"landscape",
-   fitToPage:true,
-   fitToWidth:1,
-   fitToHeight:0,
-   printTitlesRow:"13:13",
-   margins:{
-    left:0.25,right:0.25,
-    top:0.5,bottom:0.5,
-    header:0.2,footer:0.2
-   }
-  };
-
-  ws.views=[{state:"frozen",ySplit:13}];
-
-  const buffer=await workbook.xlsx.writeBuffer();
-  const fileBlob=new Blob([buffer],{
-   type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-  });
-
-  const url=URL.createObjectURL(fileBlob);
-  const a=document.createElement("a");
-  a.href=url;
-  a.download="Rekap_Absensi_"+monthValue+".xlsx";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-
-  setTimeout(()=>URL.revokeObjectURL(url),3000);
-
-  alert("Excel rekap absensi berhasil dibuat.");
-
- }catch(error){
-  console.error(error);
-  alert("Gagal membuat Excel: "+error.message);
- }finally{
-  setBusy(button,false);
- }
+ const workbook=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(workbook,worksheet,"Rekap Bulanan");
+ XLSX.writeFile(workbook,"Rekap_Absensi_"+monthValue+".xlsx");
 }
 
 /* PINDAH TAB */
