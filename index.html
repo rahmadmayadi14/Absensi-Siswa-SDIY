@@ -393,51 +393,50 @@ async function ensureTeacherProfile(){
 }
 
 /* LOGIN */
+
 async function login(){
- const email=el("email").value.trim();
- const password=el("password").value;
- const button=el("loginBtn");
+  const email = document.getElementById("email").value.trim().toLowerCase();
+  const password = document.getElementById("password").value;
+  const button = document.getElementById("loginBtn");
 
- if(!email||!password){
-  showMessage("loginMessage","Email dan password wajib diisi.",true);
-  return;
- }
+  if(email !== "yadi@sdiy.com"){
+    alert("Gunakan email akun guru yang terdaftar.");
+    return;
+  }
 
- setBusy(button,true,"Sedang masuk...");
+  if(!password){
+    alert("Password wajib diisi.");
+    return;
+  }
 
- try{
-  const {data,error}=await client.auth.signInWithPassword({email,password});
-  if(error)throw error;
-  if(!data.user)throw new Error("Data akun tidak ditemukan.");
+  button.disabled = true;
+  button.textContent = "Memeriksa login...";
 
-  currentUser=data.user;
-  await showApp();
-  showMessage("loginMessage","Login berhasil.");
- }catch(e){
-  console.error("Login:",e);
-  el("appPanel").classList.add("hidden");
-  el("loginPanel").classList.remove("hidden");
-  showMessage("loginMessage","Gagal login atau memuat data: "+e.message,true);
- }finally{
-  setBusy(button,false);
- }
+  try {
+    const {data, error} = await client.auth.signInWithPassword({
+      email: email,
+      password: password
+    });
+
+    if(error) throw error;
+
+    currentUser = data.user;
+
+    await showApp();
+
+  } catch(error) {
+    console.error("LOGIN ERROR:", error);
+
+    alert(
+      "Login gagal: " + error.message +
+      "\n\nPeriksa kembali password akun Supabase."
+    );
+  } finally {
+    button.disabled = false;
+    button.textContent = "LOGIN";
+  }
 }
 
-async function showApp(){
- checkLogin();
-
- const profile=await ensureTeacherProfile();
- const metadata=currentUser.user_metadata||{};
- const namaGuru=profile.nama||metadata.full_name||metadata.name||
-  metadata.nama||currentUser.email||"Guru";
-
- el("teacherName").textContent=namaGuru;
- el("loginPanel").classList.add("hidden");
- el("appPanel").classList.remove("hidden");
-
- await loadData();
- await openTab("dashboard");
-}
 
 async function logout(){
  try{
