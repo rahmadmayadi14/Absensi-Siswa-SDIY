@@ -100,6 +100,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <button data-tab="scanner">Scan QR</button>
 <button data-tab="manual">Absensi Manual</button>
 <button data-tab="report">Rekap Absensi</button>
+<button data-tab="tasks">Pengumpulan Tugas</button>
 </div>
 
 <section id="dashboard" class="tabSection">
@@ -113,6 +114,61 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 <div class="stat">Belum Absen<strong id="notAttendance">0</strong></div>
 </div>
 </div>
+</section><section id="tasks" class="tabSection hidden">
+
+  <div class="card">
+    <h3>Pengumpulan Tugas Siswa</h3>
+
+    <label>Nama Tugas</label>
+    <input id="taskTitle" placeholder="Contoh: Bahasa Inggris Unit 1">
+
+    <label>Tanggal Tugas</label>
+    <input type="date" id="taskDate">
+
+    <label>Pilih Kelas</label>
+    <select id="taskClass">
+      <option value="">Pilih Kelas</option>
+      <option>1A</option><option>1B</option><option>1C</option>
+      <option>2A</option><option>2B</option><option>2C</option>
+      <option>3A</option><option>3B</option><option>3C</option>
+      <option>4A</option><option>4B</option><option>4C</option>
+      <option>5A</option><option>5B</option><option>5C</option>
+      <option>6A</option><option>6B</option><option>6C</option>
+    </select>
+
+    <button id="loadTaskBtn" class="green">
+      Tampilkan Daftar Siswa
+    </button>
+
+    <div class="notice">
+      <strong>Rekap Pengumpulan</strong>
+      <p>Jumlah siswa: <strong id="taskTotal">0</strong></p>
+      <p>Sudah mengumpulkan: <strong id="taskDone">0</strong></p>
+      <p>Belum mengumpulkan: <strong id="taskNotDone">0</strong></p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>No</th>
+            <th>Nama Siswa</th>
+            <th>Kelas</th>
+            <th>Status Tugas</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="taskTable">
+          <tr>
+            <td colspan="5">Pilih tugas dan kelas terlebih dahulu.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p id="taskMessage" class="small"></p>
+  </div>
+
 </section>
 
 <section id="students" class="tabSection hidden">
@@ -1227,6 +1283,165 @@ function exportMonthlyExcel(){
  XLSX.utils.book_append_sheet(workbook,worksheet,"Rekap Bulanan");
  XLSX.writeFile(workbook,"Rekap_Absensi_"+monthValue+".xlsx");
 }
+ /* PENGUMPULAN TUGAS */
+
+let taskRows = [];
+
+async function loadTaskSubmissions() {
+  checkLogin();
+
+  const title = el("taskTitle").value.trim();
+  const date = el("taskDate").value;
+  const kelas = el("taskClass").value;
+
+  if (!title || !date || !kelas) {
+    alert("Lengkapi nama tugas, tanggal, dan kelas.");
+    return;
+  }
+
+  const button = el("loadTaskBtn");
+  setBusy(button, true, "Memuat data...");
+
+  try {
+    const { data, error } = await client
+      .from("task_submissions")
+      .select("*")
+      .eq("teacher_id", currentUser.id)
+      .eq("task_title", title)
+      .eq("task_date", date);
+
+    if (error) throw error;
+
+    const records = data || [];
+
+    const classStudents = students.filter(s =>
+      normalizeClass(s.kelas) === normalizeClass(kelas)
+    );
+
+    taskRows = classStudents.map((s, i) => {
+      const record = records.find(r =>
+        String(r.student_id) === String(s.id)
+      );
+
+      return {
+        no: i + 1,
+        id: s.id,
+        nama: s.nama,
+        kelas: s.kelas,
+        status: record
+          ? record.status
+          : "Belum Mengumpulkan"
+      };
+    });
+
+    renderTaskTable();
+    showMessage("taskMessage", "Data pengumpulan tugas berhasil dimuat.");
+
+  } catch (error) {
+    console.error(error);
+    showMessage(
+      "taskMessage",
+      "Gagal memuat data: " + error.message,
+      true
+    );
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function renderTaskTable() {
+  const done = taskRows.filter(s =>
+    s.status === "Sudah Mengumpulkan"
+  ).length;
+
+  const notDone = taskRows.length - done;
+
+  el("taskTotal").textContent = taskRows.length;
+  el("taskDone").textContent = done;
+  el("taskNotDone").textContent = notDone;
+
+  el("taskTable").innerHTML = taskRows.map(s => `
+    <tr>
+      <td>${s.no}</td>
+      <td>${escapeHTML(s.nama)}</td>
+      <td>${escapeHTML(s.kelas)}</td>
+      <td class="status" style="color:${
+        s.status === "Sudah Mengumpulkan"
+          ? "#16a34a"
+          : "#dc2626"
+      }">
+        ${escapeHTML(s.status)}
+      </td>
+      <td>
+        <button
+          class="${s.status === "Sudah Mengumpulkan" ? "orange" : "green"}"
+          data-task-action="toggle"
+          data-id="${escapeHTML(s.id)}">
+          ${
+            s.status === "Sudah Mengumpulkan"
+              ? "Batalkan"
+              : "Sudah Mengumpulkan"
+          }
+        </button>
+      </td>
+    </tr>
+  `).join("") || `
+    <tr><td colspan="5">Tidak ada siswa di kelas ini.</td></tr>
+  `;
+}
+
+async function toggleTaskSubmission(studentId) {
+  checkLogin();
+
+  const title = el("taskTitle").value.trim();
+  const date = el("taskDate").value;
+
+  if (!title || !date) {
+    alert("Nama tugas dan tanggal wajib diisi.");
+    return;
+  }
+
+  const student = taskRows.find(s =>
+    String(s.id) === String(studentId)
+  );
+
+  if (!student) return;
+
+  const newStatus =
+    student.status === "Sudah Mengumpulkan"
+      ? "Belum Mengumpulkan"
+      : "Sudah Mengumpulkan";
+
+  try {
+    const { error } = await client
+      .from("task_submissions")
+      .upsert({
+        teacher_id: currentUser.id,
+        student_id: String(studentId),
+        task_title: title,
+        task_date: date,
+        status: newStatus,
+        updated_at: new Date().toISOString()
+      }, {
+        onConflict: "teacher_id,student_id,task_title,task_date"
+      });
+
+    if (error) throw error;
+
+    student.status = newStatus;
+
+    renderTaskTable();
+
+    showMessage(
+      "taskMessage",
+      student.nama + ": " + newStatus
+    );
+
+  } catch (error) {
+    console.error(error);
+    alert("Gagal menyimpan status tugas: " + error.message);
+  }
+}
 
 /* PINDAH TAB */
 
@@ -1246,6 +1461,11 @@ async function openTab(tab){
  if(active)active.classList.add("active");
 
  if(tab==="report")await loadReport();
+}
+
+ if (tab === "tasks") {
+  taskRows = [];
+  renderTaskTable();
 }
 
 /* EVENT LISTENERS */
@@ -1281,10 +1501,28 @@ el("studentTable").addEventListener("click",event=>{
  if(button.dataset.action==="delete")deleteStudent(id);
 });
 
+ el("loadTaskBtn").addEventListener(
+  "click",
+  loadTaskSubmissions
+);
+
+el("taskTable").addEventListener("click", event => {
+  const button = event.target.closest(
+    "button[data-task-action]"
+  );
+
+  if (!button) return;
+
+  if (button.dataset.taskAction === "toggle") {
+    toggleTaskSubmission(button.dataset.id);
+  }
+});
+
 /* TANGGAL DEFAULT */
 
 el("filterDate").value=todayLocal();
 el("filterMonth").value=todayLocal().slice(0,7);
+el("taskDate").value = todayLocal();
 
 /* INISIALISASI */
 
