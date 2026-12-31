@@ -814,7 +814,6 @@ function exportTaskExcel(){
  }
 }
 
-/* DOWNLOAD REKAP TUGAS PDF UKURAN F4 */
 /* DOWNLOAD REKAP TUGAS PDF F4 + KOP SEKOLAH */
 async function exportTaskPDF(){
  try{
@@ -841,7 +840,7 @@ async function exportTaskPDF(){
 
   const {jsPDF}=window.jspdf;
 
-  // F4 portrait: 215 x 330 mm
+  // Ukuran kertas F4 portrait
   const pdf=new jsPDF({
    orientation:"portrait",
    unit:"mm",
@@ -858,7 +857,7 @@ async function exportTaskPDF(){
 
   const belum=taskRows.length-sudah;
 
-  // Memuat kop sekolah dari GitHub
+  // Memuat kop sekolah
   const kop=new Image();
   kop.src="./kop.png";
 
@@ -869,7 +868,6 @@ async function exportTaskPDF(){
    );
   });
 
-  // Ukuran kop mengikuti rasio gambar asli
   const kopWidth=195;
   const kopHeight=Math.min(
    kopWidth*(kop.naturalHeight/kop.naturalWidth),
@@ -877,19 +875,20 @@ async function exportTaskPDF(){
   );
 
   // Lebar tabel total 195 mm
-  const colWidths=[12,78,22,32,51];
+  const colWidths=[12,72,22,32,57];
 
+  // HEADER SESUAI PERMINTAAN
   const headers=[
    "No",
    "Nama Siswa",
    "Kelas",
    "NIS",
-   "Status Pengumpulan"
+   "Keterangan"
   ];
 
   function drawHeader(){
 
-   // KOP SEKOLAH
+   // Kop sekolah
    pdf.addImage(
     kop,
     "PNG",
@@ -901,7 +900,7 @@ async function exportTaskPDF(){
 
    const startY=8+kopHeight+8;
 
-   // JUDUL
+   // Judul laporan
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(14);
    pdf.text(
@@ -911,7 +910,7 @@ async function exportTaskPDF(){
     {align:"center"}
    );
 
-   // INFORMASI TUGAS
+   // Informasi tugas
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(10);
 
@@ -919,13 +918,13 @@ async function exportTaskPDF(){
    pdf.text("Tanggal: "+formatDate(date),margin,startY+16);
    pdf.text("Kelas: "+kelas,margin,startY+23);
 
-   // RINGKASAN
+   // Ringkasan
    pdf.setFont("helvetica","bold");
    pdf.text("Total Siswa: "+taskRows.length,margin,startY+32);
    pdf.text("Sudah Mengumpulkan: "+sudah,margin+55,startY+32);
    pdf.text("Belum Mengumpulkan: "+belum,margin+125,startY+32);
 
-   // HEADER TABEL
+   // Header tabel
    let x=margin;
    const tableY=startY+39;
 
@@ -936,7 +935,13 @@ async function exportTaskPDF(){
 
    headers.forEach((header,i)=>{
     pdf.rect(x,tableY,colWidths[i],9,"FD");
-    pdf.text(header,x+2,tableY+6);
+
+    pdf.text(
+     header,
+     x+2,
+     tableY+6
+    );
+
     x+=colWidths[i];
    });
 
@@ -946,6 +951,7 @@ async function exportTaskPDF(){
   function drawFooter(){
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(8);
+
    pdf.text(
     "SD Islam Al Aziziyah",
     pageWidth/2,
@@ -961,6 +967,7 @@ async function exportTaskPDF(){
 
   taskRows.forEach((s,i)=>{
 
+   // Isi kolom PDF
    const cells=[
     String(i+1),
     String(s.nama||"-"),
@@ -981,10 +988,13 @@ async function exportTaskPDF(){
     ...wrapped.map(lines=>lines.length*4+4)
    );
 
-   // Halaman baru jika tabel mencapai batas bawah
+   // Pindah halaman jika tabel penuh
    if(y+rowHeight>pageHeight-15){
+
     drawFooter();
+
     pdf.addPage([215,330],"portrait");
+
     y=drawHeader();
 
     pdf.setFont("helvetica","normal");
@@ -994,6 +1004,7 @@ async function exportTaskPDF(){
    let x=margin;
 
    cells.forEach((value,index)=>{
+
     pdf.rect(
      x,
      y,
