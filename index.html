@@ -235,6 +235,7 @@ footer{text-align:center;padding:20px;color:#64748b;font-size:12px}
 </div>
 <p class="small" id="taskInfo"></p>
 <button id="exportTaskExcelBtn" class="green">Download Rekap Tugas Excel</button>
+<button id="previewTaskPdfBtn" class="green">Preview PDF Tugas</button>
 <button id="exportTaskPdfBtn" class="red">Download Rekap Tugas PDF</button>
 </div>
 </section>
@@ -778,22 +779,13 @@ function exportTaskExcel(){
    ["Belum Mengumpulkan",belum],
    [],
    ["No","Nama Siswa","Kelas","NIS","Status Pengumpulan"],
-   ...taskRows.map((s,i)=>[
-    i+1,s.nama,s.kelas,s.nis,s.status
-   ])
+   ...taskRows.map((s,i)=>[i+1,s.nama,s.kelas,s.nis,s.status])
   ];
 
   const ws=XLSX.utils.aoa_to_sheet(data);
-
-  /* Lebar kolom Excel disesuaikan */
   ws["!cols"]=[
-   {wch:8},
-   {wch:38},
-   {wch:15},
-   {wch:22},
-   {wch:30}
+   {wch:8},{wch:38},{wch:15},{wch:22},{wch:30}
   ];
-
   ws["!merges"]=[
    {s:{r:0,c:0},e:{r:0,c:4}},
    {s:{r:1,c:0},e:{r:1,c:4}}
@@ -803,10 +795,7 @@ function exportTaskExcel(){
   XLSX.utils.book_append_sheet(wb,ws,"Rekap Tugas");
 
   const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
-  XLSX.writeFile(
-   wb,
-   "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".xlsx"
-  );
+  XLSX.writeFile(wb,"Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".xlsx");
 
  }catch(e){
   console.error(e);
@@ -814,20 +803,35 @@ function exportTaskExcel(){
  }
 }
 
-/* DOWNLOAD REKAP TUGAS PDF UKURAN F4 */
-/* DOWNLOAD REKAP TUGAS PDF F4 + KOP SEKOLAH */
-async function exportTaskPDF(){
+/* PDF TUGAS: PREVIEW DAN DOWNLOAD */
+async function exportTaskPDF(preview=false){
+ let previewWindow=null;
+ let objectUrl=null;
+
+ if(preview){
+  previewWindow=window.open("about:blank","_blank");
+  if(!previewWindow){
+   alert("Izinkan pop-up browser untuk melihat preview PDF.");
+   return;
+  }
+  previewWindow.document.write(
+   "<!DOCTYPE html><html><head><title>Preview PDF</title></head>"+
+   "<body style='font-family:Arial;padding:20px'>Sedang membuat preview PDF...</body></html>"
+  );
+  previewWindow.document.close();
+ }
+
+ const button=el(preview?"previewTaskPdfBtn":"exportTaskPdfBtn");
+
  try{
   checkLogin();
 
   if(!taskRows.length){
-   alert("Tampilkan daftar siswa untuk tugas terlebih dahulu.");
-   return;
+   throw new Error("Tampilkan daftar siswa untuk tugas terlebih dahulu.");
   }
 
-  if(!window.jspdf){
-   alert("Library PDF belum dimuat.");
-   return;
+  if(!window.jspdf||!window.jspdf.jsPDF){
+   throw new Error("Library PDF belum dimuat.");
   }
 
   const title=el("taskTitle").value.trim();
@@ -835,13 +839,14 @@ async function exportTaskPDF(){
   const kelas=el("taskClass").value;
 
   if(!title||!date||!kelas){
-   alert("Lengkapi nama tugas, tanggal, dan kelas.");
-   return;
+   throw new Error("Lengkapi nama tugas, tanggal, dan kelas.");
   }
+
+  setBusy(button,true,preview?"Membuat preview...":"Membuat PDF...");
 
   const {jsPDF}=window.jspdf;
 
-  // F4 portrait: 215 x 330 mm
+  // Ukuran F4 portrait: 215 x 330 mm
   const pdf=new jsPDF({
    orientation:"portrait",
    unit:"mm",
@@ -852,62 +857,81 @@ async function exportTaskPDF(){
   const pageHeight=330;
   const margin=10;
 
+  // Lebar tabel total 195 mm
+  const colWidths=[12,78,22,32,51];
+
+  // Header sesuai permintaan
+  const headers=[
+   "No",
+   "Nama Siswa",
+   "Kelas",
+   "NIS",
+   "Keterangan"
+  ];
+
   const sudah=taskRows.filter(
    s=>s.status==="Sudah Mengumpulkan"
   ).length;
 
   const belum=taskRows.length-sudah;
 
-  // Memuat kop sekolah dari GitHub
-  const kop=new Image();
-  kop.src="./kop.png";
+  // Memuat kop sekolah secara opsional
+  let kopData=null;
 
-  await new Promise((resolve,reject)=>{
-   kop.onload=resolve;
-   kop.onerror=()=>reject(
-    new Error("File kop.png tidak ditemukan. Pastikan satu folder dengan index.html.")
-   );
-  });
+  try{
+   const response=await fetch("./kop.png");
 
-  // Ukuran kop mengikuti rasio gambar asli
-  const kopWidth=195;
-  const kopHeight=Math.min(
-   kopWidth*(kop.naturalHeight/kop.naturalWidth),
-   38
-  );
+   if(response.ok){
+    const blob=await response.blob();
 
-  // Lebar tabel total 195 mm
-  const colWidths=[12,78,22,32,51];
-
-  const headers=[
-   "No",
-   "Nama Siswa",
-   "Kelas",
-   "NIS",
-   "Status Pengumpulan"
-  ];
+    kopData=await new Promise((resolve,reject)=>{
+     const reader=new FileReader();
+     reader.onload=()=>resolve(reader.result);
+     reader.onerror=reject;
+     reader.readAsDataURL(blob);
+    });
+   }
+  }catch(e){
+   console.warn("Kop sekolah tidak dapat dimuat:",e);
+  }
 
   function drawHeader(){
+   let startY=12;
 
    // KOP SEKOLAH
-   pdf.addImage(
-    kop,
-    "PNG",
-    margin,
-    8,
-    kopWidth,
-    kopHeight
-   );
+   if(kopData){
+    try{
+     const props=pdf.getImageProperties(kopData);
+     const kopWidth=195;
+     const kopHeight=Math.min(
+      kopWidth*props.height/props.width,
+      38
+     );
 
-   const startY=8+kopHeight+8;
+     pdf.addImage(
+      kopData,
+      "PNG",
+      margin,
+      8,
+      kopWidth,
+      kopHeight
+     );
+
+     startY=8+kopHeight+8;
+    }catch(e){
+     console.warn("Gagal menampilkan kop:",e);
+    }
+   }
 
    // JUDUL
+   pdf.setTextColor(0,0,0);
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(14);
+
    pdf.text(
     "REKAP PENGUMPULAN TUGAS SISWA",
     pageWidth/2,
-    startY,
+    startY+5,
     {align:"center"}
    );
 
@@ -915,37 +939,49 @@ async function exportTaskPDF(){
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(10);
 
-   pdf.text("Nama Tugas: "+title,margin,startY+9);
-   pdf.text("Tanggal: "+formatDate(date),margin,startY+16);
-   pdf.text("Kelas: "+kelas,margin,startY+23);
+   pdf.text("Nama Tugas: "+title,margin,startY+14);
+   pdf.text("Tanggal: "+formatDate(date),margin,startY+21);
+   pdf.text("Kelas: "+kelas,margin,startY+28);
 
    // RINGKASAN
    pdf.setFont("helvetica","bold");
-   pdf.text("Total Siswa: "+taskRows.length,margin,startY+32);
-   pdf.text("Sudah Mengumpulkan: "+sudah,margin+55,startY+32);
-   pdf.text("Belum Mengumpulkan: "+belum,margin+125,startY+32);
+   pdf.setFontSize(9);
+
+   pdf.text("Total Siswa: "+taskRows.length,margin,startY+36);
+   pdf.text("Sudah Mengumpulkan: "+sudah,65,startY+36);
+   pdf.text("Belum Mengumpulkan: "+belum,135,startY+36);
 
    // HEADER TABEL
+   const tableY=startY+43;
    let x=margin;
-   const tableY=startY+39;
 
+   pdf.setFillColor(224,242,254);
+   pdf.setDrawColor(0,0,0);
+   pdf.setLineWidth(0.3);
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(9);
-   pdf.setFillColor(224,242,254);
-   pdf.setDrawColor(100,116,139);
 
    headers.forEach((header,i)=>{
-    pdf.rect(x,tableY,colWidths[i],9,"FD");
-    pdf.text(header,x+2,tableY+6);
+    pdf.rect(x,tableY,colWidths[i],10,"FD");
+
+    pdf.text(
+     header,
+     x+colWidths[i]/2,
+     tableY+6.5,
+     {align:"center"}
+    );
+
     x+=colWidths[i];
    });
 
-   return tableY+9;
+   return tableY+10;
   }
 
   function drawFooter(){
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(8);
+   pdf.setTextColor(0,0,0);
+
    pdf.text(
     "SD Islam Al Aziziyah",
     pageWidth/2,
@@ -956,17 +992,13 @@ async function exportTaskPDF(){
 
   let y=drawHeader();
 
-  pdf.setFont("helvetica","normal");
-  pdf.setFontSize(9);
-
   taskRows.forEach((s,i)=>{
-
    const cells=[
     String(i+1),
     String(s.nama||"-"),
     String(s.kelas||"-"),
     String(s.nis||"-"),
-    String(s.status||"-")
+    String(s.status||"Belum Mengumpulkan")
    ];
 
    const wrapped=cells.map((value,index)=>
@@ -977,21 +1009,21 @@ async function exportTaskPDF(){
    );
 
    const rowHeight=Math.max(
-    9,
+    10,
     ...wrapped.map(lines=>lines.length*4+4)
    );
 
-   // Halaman baru jika tabel mencapai batas bawah
+   // Buat halaman baru jika tabel melewati batas bawah
    if(y+rowHeight>pageHeight-15){
     drawFooter();
     pdf.addPage([215,330],"portrait");
     y=drawHeader();
-
-    pdf.setFont("helvetica","normal");
-    pdf.setFontSize(9);
    }
 
    let x=margin;
+
+   pdf.setFont("helvetica","normal");
+   pdf.setFontSize(9);
 
    cells.forEach((value,index)=>{
     pdf.rect(
@@ -1016,27 +1048,56 @@ async function exportTaskPDF(){
   drawFooter();
 
   const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
+  const filename="Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf";
 
-  pdf.save(
-   "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf"
-  );
+  if(preview){
+   // Buka PDF pada tab baru untuk diperiksa atau dicetak
+   const blob=pdf.output("blob");
+   objectUrl=URL.createObjectURL(blob);
+   previewWindow.location.href=objectUrl;
+
+   // Beri waktu bagi PDF viewer untuk membaca file
+   setTimeout(()=>{
+    if(objectUrl)URL.revokeObjectURL(objectUrl);
+   },10*60*1000);
+
+  }else{
+   pdf.save(filename);
+  }
 
  }catch(e){
   console.error(e);
-  alert("Gagal mengunduh PDF: "+e.message);
+
+  if(previewWindow&&!previewWindow.closed){
+   previewWindow.close();
+  }
+
+  alert("Gagal membuat PDF: "+e.message);
+
+ }finally{
+  setBusy(button,false);
  }
 }
 
 /* PINDAH TAB */
 async function openTab(tab){
  if(tab!=="scanner")await stopScanner();
+
  document.querySelectorAll(".tabSection").forEach(s=>s.classList.add("hidden"));
  document.querySelectorAll("[data-tab]").forEach(b=>b.classList.remove("active"));
- const target=el(tab);if(target)target.classList.remove("hidden");
+
+ const target=el(tab);
+ if(target)target.classList.remove("hidden");
+
  const active=document.querySelector('[data-tab="'+tab+'"]');
  if(active)active.classList.add("active");
+
  if(tab==="report")await loadReport();
- if(tab==="tasks"){taskRows=[];renderTaskTable();}
+
+ if(tab==="tasks"){
+  taskRows=[];
+  renderTaskTable();
+ }
 }
 
 /* EVENT LISTENERS */
@@ -1054,25 +1115,42 @@ el("monthlyFilterBtn").addEventListener("click",loadMonthlyReport);
 el("monthlyExportBtn").addEventListener("click",exportMonthlyExcel);
 el("loadTaskBtn").addEventListener("click",loadTaskSubmissions);
 el("exportTaskExcelBtn").addEventListener("click",exportTaskExcel);
-el("exportTaskPdfBtn").addEventListener("click",exportTaskPDF);
+
+// Tombol preview PDF
+el("previewTaskPdfBtn").addEventListener("click",()=>{
+ exportTaskPDF(true);
+});
+
+// Tombol download PDF
+el("exportTaskPdfBtn").addEventListener("click",()=>{
+ exportTaskPDF(false);
+});
+
 el("searchStudent").addEventListener("input",renderStudents);
 
 el("taskTable").addEventListener("click",event=>{
  const button=event.target.closest("button[data-task-action]");
  if(!button)return;
- if(button.dataset.taskAction==="toggle")toggleTaskSubmission(button.dataset.id);
+
+ if(button.dataset.taskAction==="toggle"){
+  toggleTaskSubmission(button.dataset.id);
+ }
 });
 
 el("password").addEventListener("keydown",event=>{
  if(event.key==="Enter")login();
 });
+
 document.querySelectorAll("[data-tab]").forEach(button=>{
  button.addEventListener("click",()=>openTab(button.dataset.tab));
 });
+
 el("studentTable").addEventListener("click",event=>{
  const button=event.target.closest("button[data-action]");
  if(!button)return;
+
  const id=button.dataset.id;
+
  if(button.dataset.action==="qr")showQR(id);
  if(button.dataset.action==="delete")deleteStudent(id);
 });
@@ -1088,14 +1166,23 @@ async function initialize(){
  try{
   const {data,error}=await client.auth.getSession();
   if(error)throw error;
+
   if(data.session){
    currentUser=data.session.user;
-   try{await showApp();}
-   catch(e){
+
+   try{
+    await showApp();
+   }catch(e){
     console.error("Gagal memuat aplikasi:",e);
+
     el("appPanel").classList.add("hidden");
     el("loginPanel").classList.remove("hidden");
-    showMessage("loginMessage","Sesi ditemukan, tetapi aplikasi gagal dimuat: "+e.message,true);
+
+    showMessage(
+     "loginMessage",
+     "Sesi ditemukan, tetapi aplikasi gagal dimuat: "+e.message,
+     true
+    );
    }
   }
  }catch(e){
@@ -1103,9 +1190,14 @@ async function initialize(){
   showMessage("loginMessage","Gagal memuat aplikasi: "+e.message,true);
  }
 }
+
 client.auth.onAuthStateChange((event,session)=>{
- if(event==="SIGNED_OUT"){currentUser=null;currentProfile=null;}
+ if(event==="SIGNED_OUT"){
+  currentUser=null;
+  currentProfile=null;
+ }
 });
+
 initialize();
 </script>
 </body>
