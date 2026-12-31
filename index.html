@@ -1292,51 +1292,289 @@ function renderMonthlyReport(){
 
 /* DOWNLOAD EXCEL BULANAN */
 
-function exportMonthlyExcel(){
+/* DOWNLOAD EXCEL BULANAN DENGAN KOP SEKOLAH */
+
+async function exportMonthlyExcel(){
  if(!monthlyRows.length){
   alert("Tidak ada data rekap untuk diunduh.");
   return;
  }
 
- if(!window.XLSX){
-  alert("Library Excel belum dimuat.");
+ if(!window.ExcelJS){
+  alert("Library ExcelJS belum berhasil dimuat.");
   return;
  }
 
  const monthValue=el("filterMonth").value;
+
  if(!monthValue){
   alert("Pilih bulan terlebih dahulu.");
   return;
  }
 
- const [year,month]=monthValue.split("-").map(Number);
- const monthName=new Date(year,month-1,1).toLocaleDateString("id-ID",{
-  month:"long",year:"numeric"
- });
+ const button=el("monthlyExportBtn");
+ setBusy(button,true,"Membuat Excel...");
 
- const data=[
-  ["REKAP ABSENSI SISWA"],
-  ["SD ISLAM AL AZIZIYAH"],
-  ["Bulan",monthName],
-  ["Kelas",el("monthlyClass").value||"Semua Kelas"],
-  [],
-  ["No","Nama Siswa","Kelas","NIS","Hadir","Izin","Sakit","Alpa"],
-  ...monthlyRows.map(s=>[
-   s.no,s.nama,s.kelas,s.nis,s.hadir,s.izin,s.sakit,s.alpa
-  ])
- ];
+ try{
+  const [year,month]=monthValue.split("-").map(Number);
 
- const worksheet=XLSX.utils.aoa_to_sheet(data);
- worksheet["!cols"]=[
-  {wch:6},{wch:28},{wch:10},{wch:16},
-  {wch:10},{wch:10},{wch:10},{wch:10}
- ];
+  const monthName=new Date(year,month-1,1)
+   .toLocaleDateString("id-ID",{
+    month:"long",
+    year:"numeric"
+   });
 
- const workbook=XLSX.utils.book_new();
- XLSX.utils.book_append_sheet(workbook,worksheet,"Rekap Bulanan");
- XLSX.writeFile(workbook,"Rekap_Absensi_"+monthValue+".xlsx");
+  // Memuat kop dari GitHub
+  const response=await fetch("./kop.png");
+
+  if(!response.ok){
+   throw new Error("File kop.png tidak ditemukan. Pastikan berada satu folder dengan index.html.");
+  }
+
+  const blob=await response.blob();
+
+  if(!blob.type.startsWith("image/")){
+   throw new Error("File kop.png bukan gambar yang valid.");
+  }
+
+  const reader=new FileReader();
+
+  const kopBase64=await new Promise((resolve,reject)=>{
+   reader.onload=()=>resolve(reader.result);
+   reader.onerror=()=>reject(new Error("Gagal membaca gambar kop."));
+   reader.readAsDataURL(blob);
+  });
+
+  // Membuat workbook
+  const workbook=new ExcelJS.Workbook();
+  workbook.creator="SD Islam Al Aziziyah";
+  workbook.subject="Rekap Absensi Siswa";
+  workbook.created=new Date();
+
+  const worksheet=workbook.addWorksheet("Rekap Bulanan");
+
+  // Lebar kolom
+  worksheet.columns=[
+   {width:7},
+   {width:30},
+   {width:12},
+   {width:18},
+   {width:12},
+   {width:12},
+   {width:12},
+   {width:12}
+  ];
+
+  // Ruang untuk kop
+  worksheet.mergeCells("A1:H5");
+
+  for(let i=1;i<=5;i++){
+   worksheet.getRow(i).height=22;
+  }
+
+  // Memasukkan gambar kop
+  const imageId=workbook.addImage({
+   base64:kopBase64,
+   extension:"png"
+  });
+
+  worksheet.addImage(imageId,{
+   tl:{col:0,row:0},
+   br:{col:8,row:5},
+   editAs:"oneCell"
+  });
+
+  // Judul laporan
+  worksheet.mergeCells("A7:H7");
+  worksheet.getCell("A7").value="REKAP ABSENSI SISWA";
+  worksheet.getCell("A7").font={
+   bold:true,
+   size:14
+  };
+  worksheet.getCell("A7").alignment={
+   horizontal:"center",
+   vertical:"middle"
+  };
+
+  worksheet.mergeCells("A8:H8");
+  worksheet.getCell("A8").value="SD ISLAM AL AZIZIYAH";
+  worksheet.getCell("A8").font={
+   bold:true,
+   size:12
+  };
+  worksheet.getCell("A8").alignment={
+   horizontal:"center"
+  };
+
+  worksheet.getCell("A10").value="Bulan";
+  worksheet.getCell("B10").value=monthName;
+
+  worksheet.getCell("A11").value="Kelas";
+  worksheet.getCell("B11").value=el("monthlyClass").value||"Semua Kelas";
+
+  // Header tabel
+  const headerRow=13;
+
+  const headers=[
+   "No",
+   "Nama Siswa",
+   "Kelas",
+   "NIS",
+   "Hadir",
+   "Izin",
+   "Sakit",
+   "Alpa"
+  ];
+
+  worksheet.addRow([]);
+  worksheet.addRow([]);
+  worksheet.addRow(headers);
+
+  const header=worksheet.getRow(headerRow);
+
+  header.font={
+   bold:true,
+   color:{argb:"FFFFFFFF"}
+  };
+
+  header.fill={
+   type:"pattern",
+   pattern:"solid",
+   fgColor:{argb:"FF075985"}
+  };
+
+  header.alignment={
+   horizontal:"center",
+   vertical:"middle"
+  };
+
+  header.height=25;
+
+  header.eachCell(cell=>{
+   cell.border={
+    top:{style:"thin"},
+    left:{style:"thin"},
+    bottom:{style:"thin"},
+    right:{style:"thin"}
+   };
+  });
+
+  // Isi data siswa
+  monthlyRows.forEach(s=>{
+   worksheet.addRow([
+    s.no,
+    s.nama,
+    s.kelas,
+    s.nis,
+    s.hadir,
+    s.izin,
+    s.sakit,
+    s.alpa
+   ]);
+  });
+
+  // Format tabel
+  for(let r=headerRow+1;r<=headerRow+monthlyRows.length;r++){
+   const row=worksheet.getRow(r);
+
+   row.eachCell(cell=>{
+    cell.border={
+     top:{style:"thin"},
+     left:{style:"thin"},
+     bottom:{style:"thin"},
+     right:{style:"thin"}
+    };
+
+    cell.alignment={
+     vertical:"middle",
+     horizontal:"center"
+    };
+   });
+
+   row.getCell(2).alignment={
+    vertical:"middle",
+    horizontal:"left"
+   };
+  }
+
+  // Baris total
+  const totalRow=headerRow+monthlyRows.length+1;
+
+  const totals=monthlyRows.reduce((a,s)=>({
+   hadir:a.hadir+s.hadir,
+   izin:a.izin+s.izin,
+   sakit:a.sakit+s.sakit,
+   alpa:a.alpa+s.alpa
+  }),{hadir:0,izin:0,sakit:0,alpa:0});
+
+  worksheet.addRow([
+   "",
+   "TOTAL",
+   "",
+   "",
+   totals.hadir,
+   totals.izin,
+   totals.sakit,
+   totals.alpa
+  ]);
+
+  worksheet.getRow(totalRow).font={bold:true};
+
+  worksheet.getRow(totalRow).eachCell(cell=>{
+   cell.border={
+    top:{style:"thin"},
+    left:{style:"thin"},
+    bottom:{style:"thin"},
+    right:{style:"thin"}
+   };
+  });
+
+  // Pengaturan cetak
+  worksheet.pageSetup={
+   paperSize:worksheet.PAPER_SIZES.A4,
+   orientation:"landscape",
+   fitToPage:true,
+   fitToWidth:1,
+   fitToHeight:0,
+   margins:{
+    left:0.25,
+    right:0.25,
+    top:0.5,
+    bottom:0.5,
+    header:0.2,
+    footer:0.2
+   }
+  };
+
+  // Download file
+  const buffer=await workbook.xlsx.writeBuffer();
+
+  const fileBlob=new Blob([buffer],{
+   type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  });
+
+  const url=URL.createObjectURL(fileBlob);
+  const a=document.createElement("a");
+
+  a.href=url;
+  a.download="Rekap_Absensi_"+monthValue+".xlsx";
+
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+
+  alert("Berhasil! Excel bulanan sudah dilengkapi kop sekolah.");
+
+ }catch(error){
+  console.error("Ekspor Excel:",error);
+  alert("Gagal membuat Excel:\n"+error.message);
+ }finally{
+  setBusy(button,false);
+ }
 }
-
+ 
 /* PINDAH TAB */
 
 async function openTab(tab){
