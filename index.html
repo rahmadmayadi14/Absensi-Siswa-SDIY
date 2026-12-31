@@ -652,6 +652,8 @@ function showQR(id){
 
 /* DOWNLOAD QR PER KELAS */
 
+/* DOWNLOAD QR PER KELAS - VERSI PERBAIKAN */
+
 async function downloadAllPDF(){
  const button=el("downloadAllQR");
 
@@ -659,111 +661,218 @@ async function downloadAllPDF(){
   checkLogin();
 
   const selectedClass=el("qrClass").value;
+
   if(!selectedClass){
-   alert("Pilih kelas terlebih dahulu!");
+   alert("Silakan pilih kelas terlebih dahulu.");
    return;
   }
 
-  if(!window.jspdf||!window.QRCode){
-   alert("Library PDF atau QR belum dimuat.");
-   return;
+  if(!window.jspdf || !window.QRCode){
+   throw new Error("Library QR Code atau PDF belum berhasil dimuat.");
   }
 
-  const classStudents=students.filter(s=>
-   normalizeClass(s.kelas)===normalizeClass(selectedClass)
-  );
+  const classStudents=students
+   .filter(s=>normalizeClass(s.kelas)===normalizeClass(selectedClass))
+   .sort((a,b)=>String(a.nama).localeCompare(String(b.nama)));
 
   if(!classStudents.length){
-   alert("Belum ada siswa di kelas "+selectedClass+".");
+   alert("Tidak ada siswa pada kelas "+selectedClass+".");
    return;
   }
 
-  setBusy(button,true,"Membuat QR...");
+  setBusy(button,true,"Membuat PDF...");
 
   const {jsPDF}=window.jspdf;
   const pdf=new jsPDF("p","mm","a4");
 
-  const columns=2;
-  const perPage=6;
-  const marginX=12;
-  const marginY=12;
-  const cellWidth=93;
-  const cellHeight=91;
-  const qrSize=45;
+  // Ambil kop sekolah
+  let kop=null;
 
-  async function createQR(text){
-   const box=document.createElement("div");
-   box.style.position="fixed";
-   box.style.left="-9999px";
-   document.body.appendChild(box);
+  try{
+   const response=await fetch("./kop.png");
+   if(!response.ok)throw new Error("File kop.png tidak ditemukan.");
+   const blob=await response.blob();
+
+   kop=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=reject;
+    reader.readAsDataURL(blob);
+   });
+  }catch(error){
+   throw new Error("Gagal memuat kop sekolah. Pastikan kop.png sudah diunggah bersama index.html.");
+  }
+
+  const kopInfo=pdf.getImageProperties(kop);
+
+  // Pengaturan kertas A4
+  const marginX=8;
+  const marginY=8;
+  const gapX=4;
+  const gapY=4;
+  const columns=2;
+  const rows=3;
+  const perPage=columns*rows;
+
+  const pageWidth=210;
+  const pageHeight=297;
+
+  const cellWidth=(pageWidth-2*marginX-gapX)/2;
+  const cellHeight=(pageHeight-2*marginY-2*gapY)/3;
+
+  const qrSize=43;
+
+  // Fungsi membuat QR sampai canvas benar-benar siap
+  async function makeQR(payload){
+   const container=document.createElement("div");
+
+   container.style.position="fixed";
+   container.style.left="-10000px";
+   container.style.top="0";
+   document.body.appendChild(container);
 
    try{
-    new QRCode(box,{
-     text,width:400,height:400,
+    new QRCode(container,{
+     text:payload,
+     width:400,
+     height:400,
      correctLevel:QRCode.CorrectLevel.H
     });
 
-    for(let i=0;i<40;i++){
+    let canvas=null;
+
+    for(let attempt=0;attempt<50;attempt++){
      await wait(100);
+     canvas=container.querySelector("canvas");
 
-     const canvas=box.querySelector("canvas");
-     if(canvas)return canvas.toDataURL("image/png");
-
-     const img=box.querySelector("img");
-     if(img&&img.complete&&img.naturalWidth){
-      const c=document.createElement("canvas");
-      c.width=img.naturalWidth;
-      c.height=img.naturalHeight;
-      c.getContext("2d").drawImage(img,0,0);
-      return c.toDataURL("image/png");
+     if(canvas&&canvas.width>0&&canvas.height>0){
+      break;
      }
     }
-    throw new Error("Gagal membuat QR siswa.");
+
+    if(!canvas){
+     throw new Error("QR gagal dibuat untuk siswa "+payload);
+    }
+
+    return canvas.toDataURL("image/png");
+
    }finally{
-    box.remove();
+    container.remove();
    }
   }
 
+  // Proses semua siswa berdasarkan kelas
   for(let i=0;i<classStudents.length;i++){
-   const s=classStudents[i];
 
-   if(i>0&&i%perPage===0)pdf.addPage();
+   const student=classStudents[i];
+
+   // Halaman baru setiap 6 siswa
+   if(i>0&&i%perPage===0){
+    pdf.addPage();
+   }
 
    const position=i%perPage;
    const col=position%columns;
    const row=Math.floor(position/columns);
-   const x=marginX+col*cellWidth;
-   const y=marginY+row*cellHeight;
 
-   pdf.setDrawColor(180);
-   pdf.roundedRect(x,y,cellWidth-4,cellHeight-4,3,3);
+   const x=marginX+col*(cellWidth+gapX);
+   const y=marginY+row*(cellHeight+gapY);
 
+   // Bingkai kartu siswa
+   pdf.setDrawColor(170,170,170);
+   pdf.setLineWidth(0.3);
+   pdf.roundedRect(x,y,cellWidth,cellHeight,2,2);
+
+   // Kop sekolah dengan ukuran proporsional
+   const maxKopWidth=cellWidth-12;
+   const maxKopHeight=13;
+
+   const scale=Math.min(
+    maxKopWidth/kopInfo.width,
+    maxKopHeight/kopInfo.height
+   );
+
+   const kopWidth=kopInfo.width*scale;
+   const kopHeight=kopInfo.height*scale;
+
+   pdf.addImage(
+    kop,
+    "PNG",
+    x+(cellWidth-kopWidth)/2,
+    y+3,
+    kopWidth,
+    kopHeight
+   );
+
+   // Garis pemisah
+   pdf.setDrawColor(100,100,100);
+   pdf.line(x+5,y+19,x+cellWidth-5,y+19);
+
+   // Nama siswa
    pdf.setFont("helvetica","bold");
-   pdf.setFontSize(11);
-   pdf.text("SD ISLAM AL AZIZIYAH",x+(cellWidth-4)/2,y+9,{align:"center"});
-
-   const qr=await createQR("ABSENSI:"+s.id);
-   const qrX=x+(cellWidth-4-qrSize)/2;
-   const qrY=y+13;
-
-   pdf.addImage(qr,"PNG",qrX,qrY,qrSize,qrSize);
-
    pdf.setFontSize(10);
-   pdf.text(String(s.nama||"-"),x+(cellWidth-4)/2,qrY+qrSize+8,{
-    align:"center",maxWidth:cellWidth-14
-   });
+   pdf.setTextColor(0,0,0);
 
+   const nama=String(student.nama||"-");
+   const namaLines=pdf.splitTextToSize(nama,cellWidth-12);
+
+   pdf.text(
+    namaLines.slice(0,2),
+    x+cellWidth/2,
+    y+25,
+    {align:"center"}
+   );
+
+   // Kelas
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(9);
-   pdf.text("Kelas: "+String(s.kelas||"-"),x+(cellWidth-4)/2,qrY+qrSize+15,{align:"center"});
-   pdf.text("NIS: "+String(s.nis||"-"),x+(cellWidth-4)/2,qrY+qrSize+21,{align:"center"});
+
+   const namaHeight=namaLines.length>1?7:0;
+   const qrY=y+29+namaHeight;
+
+   // Buat QR siswa
+   const qrImage=await makeQR("ABSENSI:"+student.id);
+
+   pdf.addImage(
+    qrImage,
+    "PNG",
+    x+(cellWidth-qrSize)/2,
+    qrY,
+    qrSize,
+    qrSize
+   );
+
+   // Keterangan siswa
+   pdf.setFontSize(9);
+
+   pdf.text(
+    "Kelas: "+String(student.kelas||"-"),
+    x+cellWidth/2,
+    qrY+qrSize+6,
+    {align:"center"}
+   );
+
+   pdf.text(
+    "NIS: "+String(student.nis||"-"),
+    x+cellWidth/2,
+    qrY+qrSize+11,
+    {align:"center"}
+   );
   }
 
-  pdf.save("QR_KELAS_"+selectedClass+".pdf");
-  alert("Berhasil mengunduh "+classStudents.length+" QR siswa kelas "+selectedClass+".");
+  const fileName="QR_Siswa_Kelas_"+selectedClass+".pdf";
+
+  pdf.save(fileName);
+
+  alert(
+   "Berhasil!\n"+
+   classStudents.length+" QR siswa kelas "+selectedClass+
+   " telah dibuat dalam PDF."
+  );
+
  }catch(error){
-  console.error(error);
-  alert("Download gagal: "+error.message);
+  console.error("Download QR:",error);
+  alert("Gagal mengunduh QR:\n"+error.message);
  }finally{
   setBusy(button,false);
  }
