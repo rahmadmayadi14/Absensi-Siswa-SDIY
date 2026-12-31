@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -1837,8 +1838,7 @@ function exportTaskExcel(){
 }
 
 /* =====================================================
-   PDF TUGAS - UKURAN F4
-   KERTAS 210 x 330 MM
+   PDF TUGAS - F4 + TANDA TANGAN GURU DI HALAMAN TERAKHIR
 ===================================================== */
 
 async function exportTaskPDF(preview=false){
@@ -1894,7 +1894,6 @@ async function exportTaskPDF(preview=false){
 
   const {jsPDF}=window.jspdf;
 
-  // Ukuran kertas F4 portrait
   const PAGE_WIDTH=210;
   const PAGE_HEIGHT=330;
   const MARGIN=10;
@@ -1907,7 +1906,6 @@ async function exportTaskPDF(preview=false){
    compress:true
   });
 
-  // Jumlah lebar kolom tepat 190 mm
   const colWidths=[12,75,22,32,49];
 
   const headers=[
@@ -1924,7 +1922,14 @@ async function exportTaskPDF(preview=false){
 
   const belum=taskRows.length-sudah;
 
-  // Memuat kop sekolah dari folder index.html
+  // Nama guru mengikuti akun yang sedang login.
+  const namaGuru=(
+   currentProfile&&currentProfile.nama
+    ?currentProfile.nama
+    :el("teacherName").textContent
+  ).trim()||currentUser.email||"Guru";
+
+  // Memuat kop sekolah
   let kopData=null;
   let kopFormat="PNG";
 
@@ -1949,7 +1954,7 @@ async function exportTaskPDF(preview=false){
    console.warn("Kop sekolah tidak ditemukan:",e);
   }
 
-  // Menggambar kop dan judul setiap halaman
+  // Header setiap halaman
   function drawHeader(){
 
    let y=12;
@@ -1958,11 +1963,14 @@ async function exportTaskPDF(preview=false){
     try{
      const props=pdf.getImageProperties(kopData);
 
-     const imageWidth=TABLE_WIDTH;
-     const imageHeight=Math.min(
-      imageWidth*props.height/props.width,
-      38
-     );
+     let imageWidth=TABLE_WIDTH;
+     let imageHeight=imageWidth*props.height/props.width;
+
+     // Pertahankan rasio gambar agar kop tidak melebar/terdistorsi.
+     if(imageHeight>38){
+      imageHeight=38;
+      imageWidth=imageHeight*props.width/props.height;
+     }
 
      pdf.addImage(
       kopData,
@@ -1980,7 +1988,6 @@ async function exportTaskPDF(preview=false){
     }
    }
 
-   // Judul
    pdf.setTextColor(0,0,0);
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(13);
@@ -1999,7 +2006,6 @@ async function exportTaskPDF(preview=false){
 
    y+=Math.max(8,titleLines.length*6);
 
-   // Informasi tugas
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(9);
 
@@ -2027,7 +2033,6 @@ async function exportTaskPDF(preview=false){
 
    y+=9;
 
-   // Ringkasan
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(9);
 
@@ -2051,7 +2056,6 @@ async function exportTaskPDF(preview=false){
 
    y+=11;
 
-   // Kepala tabel
    let x=MARGIN;
    const tableY=y;
 
@@ -2060,7 +2064,6 @@ async function exportTaskPDF(preview=false){
    pdf.setFillColor(224,242,254);
 
    for(let i=0;i<headers.length;i++){
-
     pdf.rect(
      x,
      tableY,
@@ -2079,7 +2082,6 @@ async function exportTaskPDF(preview=false){
    pdf.setTextColor(0,0,0);
 
    for(let i=0;i<headers.length;i++){
-
     const lines=pdf.splitTextToSize(
      headers[i],
      colWidths[i]-2
@@ -2098,7 +2100,7 @@ async function exportTaskPDF(preview=false){
    return tableY+11;
   }
 
-  // Footer setiap halaman
+  // Footer halaman
   function drawFooter(){
 
    pdf.setDrawColor(180,180,180);
@@ -2123,13 +2125,11 @@ async function exportTaskPDF(preview=false){
    );
   }
 
-  // Header halaman pertama
   let y=drawHeader();
 
-  // Area maksimum isi tabel
   const bottomLimit=PAGE_HEIGHT-17;
 
-  // Cetak seluruh data siswa
+  // Tabel daftar siswa
   for(let i=0;i<taskRows.length;i++){
 
    const s=taskRows[i];
@@ -2154,7 +2154,6 @@ async function exportTaskPDF(preview=false){
     ...wrapped.map(lines=>lines.length*4+4)
    );
 
-   // Jika baris tidak muat, pindah halaman
    if(y+rowHeight>bottomLimit){
 
     drawFooter();
@@ -2187,7 +2186,6 @@ async function exportTaskPDF(preview=false){
     pdf.setFontSize(8);
     pdf.setTextColor(0,0,0);
 
-    // Posisi vertikal teks di tengah baris
     const textHeight=wrapped[index].length*4;
     const textY=y+(rowHeight-textHeight)/2+3;
 
@@ -2203,10 +2201,74 @@ async function exportTaskPDF(preview=false){
    y+=rowHeight;
   }
 
+  /*
+   * TANDA TANGAN GURU
+   * Diletakkan di halaman terakhir setelah tabel.
+   * Jika ruang tidak cukup, buat halaman baru.
+   */
+
+  const signatureHeight=48;
+
+  if(y+signatureHeight>bottomLimit){
+
+   drawFooter();
+
+   pdf.addPage(
+    [210,330],
+    "portrait"
+   );
+
+   y=drawHeader()+8;
+  }else{
+   y+=8;
+  }
+
+  const signatureX=PAGE_WIDTH-70;
+
+  pdf.setTextColor(0,0,0);
+  pdf.setFont("helvetica","normal");
+  pdf.setFontSize(10);
+
+  // Kota dan tanggal
+  pdf.text(
+   "Mataram, "+formatDate(todayLocal()),
+   signatureX,
+   y+5
+  );
+
+  // Jabatan
+  pdf.text(
+   "Guru Pengampu,",
+   signatureX,
+   y+12
+  );
+
+  // Ruang tanda tangan
+  // Nama guru otomatis dari profil akun login.
+  pdf.setFont("helvetica","bold");
+  pdf.text(
+   namaGuru,
+   signatureX,
+   y+42
+  );
+
+  // Garis tanda tangan
+  const namaWidth=Math.min(
+   65,
+   pdf.getTextWidth(namaGuru)
+  );
+
+  pdf.setLineWidth(0.3);
+  pdf.line(
+   signatureX,
+   y+43,
+   signatureX+namaWidth,
+   y+43
+  );
+
   // Footer halaman terakhir
   drawFooter();
 
-  // Nama file
   const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
 
   const filename=
@@ -2356,9 +2418,6 @@ el("exportTaskExcelBtn").addEventListener(
  exportTaskExcel
 );
 
-/*
- * Tombol preview PDF.
- */
 el("previewTaskPdfBtn").addEventListener(
  "click",
  ()=>{
@@ -2366,9 +2425,6 @@ el("previewTaskPdfBtn").addEventListener(
  }
 );
 
-/*
- * Tombol download PDF.
- */
 el("exportTaskPdfBtn").addEventListener(
  "click",
  ()=>{
@@ -2381,9 +2437,6 @@ el("searchStudent").addEventListener(
  renderStudents
 );
 
-/*
- * Tombol status pengumpulan tugas.
- */
 el("taskTable").addEventListener("click",event=>{
 
  const button=event.target.closest(
@@ -2397,18 +2450,12 @@ el("taskTable").addEventListener("click",event=>{
  }
 });
 
-/*
- * Login dengan tombol Enter.
- */
 el("password").addEventListener("keydown",event=>{
  if(event.key==="Enter"){
   login();
  }
 });
 
-/*
- * Navigasi tab.
- */
 document.querySelectorAll("[data-tab]").forEach(button=>{
  button.addEventListener(
   "click",
@@ -2416,9 +2463,6 @@ document.querySelectorAll("[data-tab]").forEach(button=>{
  );
 });
 
-/*
- * Tombol QR dan hapus siswa.
- */
 el("studentTable").addEventListener("click",event=>{
 
  const button=event.target.closest(
@@ -2497,9 +2541,6 @@ async function initialize(){
  }
 }
 
-/*
- * Pantau perubahan status login.
- */
 client.auth.onAuthStateChange((event,session)=>{
 
  if(event==="SIGNED_OUT"){
@@ -2508,9 +2549,6 @@ client.auth.onAuthStateChange((event,session)=>{
  }
 });
 
-/*
- * Jalankan aplikasi.
- */
 initialize();
 
 </script>
