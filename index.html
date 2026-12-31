@@ -814,46 +814,43 @@ function exportTaskExcel(){
  }
 }
 
-/* PDF REKAP TUGAS - F4 + KOP SEKOLAH - PERBAIKAN BLANK */
+/* DOWNLOAD REKAP TUGAS PDF UKURAN F4 */
+/* DOWNLOAD REKAP TUGAS PDF F4 + KOP SEKOLAH */
 async function exportTaskPDF(){
- const button=el("exportTaskPdfBtn");
-
  try{
   checkLogin();
 
-  if(!taskRows || taskRows.length===0){
-   alert("Daftar siswa masih kosong. Klik Tampilkan Daftar Siswa terlebih dahulu.");
+  if(!taskRows.length){
+   alert("Tampilkan daftar siswa untuk tugas terlebih dahulu.");
    return;
   }
 
-  if(!window.jspdf || !window.jspdf.jsPDF){
-   throw new Error("Library PDF belum berhasil dimuat. Periksa koneksi internet.");
+  if(!window.jspdf){
+   alert("Library PDF belum dimuat.");
+   return;
   }
 
   const title=el("taskTitle").value.trim();
   const date=el("taskDate").value;
   const kelas=el("taskClass").value;
 
-  if(!title || !date || !kelas){
+  if(!title||!date||!kelas){
    alert("Lengkapi nama tugas, tanggal, dan kelas.");
    return;
   }
 
-  setBusy(button,true,"Membuat PDF...");
-
   const {jsPDF}=window.jspdf;
 
+  // F4 portrait: 215 x 330 mm
   const pdf=new jsPDF({
    orientation:"portrait",
    unit:"mm",
-   format:[215,330],
-   compress:true
+   format:[215,330]
   });
 
   const pageWidth=215;
   const pageHeight=330;
   const margin=10;
-  const tableWidth=195;
 
   const sudah=taskRows.filter(
    s=>s.status==="Sudah Mengumpulkan"
@@ -861,80 +858,52 @@ async function exportTaskPDF(){
 
   const belum=taskRows.length-sudah;
 
-  // MEMUAT KOP SEKOLAH
-  let kopData=null;
-  let kopFormat="PNG";
+  // Memuat kop sekolah dari GitHub
+  const kop=new Image();
+  kop.src="./kop.png";
 
-  try{
-   const response=await fetch("./kop.png",{cache:"no-store"});
+  await new Promise((resolve,reject)=>{
+   kop.onload=resolve;
+   kop.onerror=()=>reject(
+    new Error("File kop.png tidak ditemukan. Pastikan satu folder dengan index.html.")
+   );
+  });
 
-   if(!response.ok){
-    throw new Error("kop.png tidak ditemukan.");
-   }
+  // Ukuran kop mengikuti rasio gambar asli
+  const kopWidth=195;
+  const kopHeight=Math.min(
+   kopWidth*(kop.naturalHeight/kop.naturalWidth),
+   38
+  );
 
-   const blob=await response.blob();
-
-   if(!blob.type.startsWith("image/")){
-    throw new Error("File kop bukan gambar.");
-   }
-
-   kopFormat=blob.type==="image/jpeg"?"JPEG":"PNG";
-
-   kopData=await new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result);
-    reader.onerror=()=>reject(new Error("Gagal membaca gambar kop."));
-    reader.readAsDataURL(blob);
-   });
-
-  }catch(kopError){
-   console.warn("Kop tidak dimuat:",kopError.message);
-   kopData=null;
-  }
-
-  const colWidths=[12,72,22,32,57];
+  // Lebar tabel total 195 mm
+  const colWidths=[12,78,22,32,51];
 
   const headers=[
    "No",
    "Nama Siswa",
    "Kelas",
    "NIS",
-   "Keterangan"
+   "Status Pengumpulan"
   ];
 
-  function drawPageHeader(){
-
-   let startY=15;
+  function drawHeader(){
 
    // KOP SEKOLAH
-   if(kopData){
-    try{
-     const image=new Image();
-     image.src=kopData;
+   pdf.addImage(
+    kop,
+    "PNG",
+    margin,
+    8,
+    kopWidth,
+    kopHeight
+   );
 
-     awaitImagePlaceholder:
-     pdf.addImage(
-      kopData,
-      kopFormat,
-      margin,
-      8,
-      tableWidth,
-      35
-     );
-
-     startY=52;
-
-    }catch(error){
-     console.warn("Kop gagal dimasukkan:",error);
-     startY=15;
-    }
-   }
+   const startY=8+kopHeight+8;
 
    // JUDUL
-   pdf.setTextColor(0,0,0);
    pdf.setFont("helvetica","bold");
-   pdf.setFontSize(13);
-
+   pdf.setFontSize(14);
    pdf.text(
     "REKAP PENGUMPULAN TUGAS SISWA",
     pageWidth/2,
@@ -952,31 +921,22 @@ async function exportTaskPDF(){
 
    // RINGKASAN
    pdf.setFont("helvetica","bold");
-   pdf.setFontSize(9);
-
    pdf.text("Total Siswa: "+taskRows.length,margin,startY+32);
    pdf.text("Sudah Mengumpulkan: "+sudah,margin+55,startY+32);
    pdf.text("Belum Mengumpulkan: "+belum,margin+125,startY+32);
 
    // HEADER TABEL
-   const tableY=startY+39;
    let x=margin;
+   const tableY=startY+39;
 
    pdf.setFont("helvetica","bold");
    pdf.setFontSize(9);
    pdf.setFillColor(224,242,254);
    pdf.setDrawColor(100,116,139);
-   pdf.setLineWidth(0.2);
 
    headers.forEach((header,i)=>{
     pdf.rect(x,tableY,colWidths[i],9,"FD");
-
-    pdf.text(
-     header,
-     x+2,
-     tableY+6
-    );
-
+    pdf.text(header,x+2,tableY+6);
     x+=colWidths[i];
    });
 
@@ -986,8 +946,6 @@ async function exportTaskPDF(){
   function drawFooter(){
    pdf.setFont("helvetica","normal");
    pdf.setFontSize(8);
-   pdf.setTextColor(80,80,80);
-
    pdf.text(
     "SD Islam Al Aziziyah",
     pageWidth/2,
@@ -996,23 +954,20 @@ async function exportTaskPDF(){
    );
   }
 
-  let y=await drawPageHeader();
+  let y=drawHeader();
 
-  // ISI TABEL
-  for(let i=0;i<taskRows.length;i++){
+  pdf.setFont("helvetica","normal");
+  pdf.setFontSize(9);
 
-   const s=taskRows[i];
+  taskRows.forEach((s,i)=>{
 
    const cells=[
     String(i+1),
     String(s.nama||"-"),
     String(s.kelas||"-"),
     String(s.nis||"-"),
-    String(s.status||"Belum Mengumpulkan")
+    String(s.status||"-")
    ];
-
-   pdf.setFont("helvetica","normal");
-   pdf.setFontSize(9);
 
    const wrapped=cells.map((value,index)=>
     pdf.splitTextToSize(
@@ -1022,34 +977,29 @@ async function exportTaskPDF(){
    );
 
    const rowHeight=Math.max(
-    10,
+    9,
     ...wrapped.map(lines=>lines.length*4+4)
    );
 
-   // HALAMAN BARU
+   // Halaman baru jika tabel mencapai batas bawah
    if(y+rowHeight>pageHeight-15){
     drawFooter();
     pdf.addPage([215,330],"portrait");
-    y=await drawPageHeader();
+    y=drawHeader();
+
+    pdf.setFont("helvetica","normal");
+    pdf.setFontSize(9);
    }
 
    let x=margin;
 
    cells.forEach((value,index)=>{
-
-    pdf.setDrawColor(100,116,139);
-    pdf.setLineWidth(0.2);
-
     pdf.rect(
      x,
      y,
      colWidths[index],
      rowHeight
     );
-
-    pdf.setTextColor(0,0,0);
-    pdf.setFont("helvetica","normal");
-    pdf.setFontSize(9);
 
     pdf.text(
      wrapped[index],
@@ -1061,23 +1011,19 @@ async function exportTaskPDF(){
    });
 
    y+=rowHeight;
-  }
+  });
 
   drawFooter();
 
-  // NAMA FILE
   const safeTitle=title.replace(/[^a-z0-9]/gi,"_");
 
-  const filename=
-   "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf";
+  pdf.save(
+   "Rekap_Tugas_"+safeTitle+"_"+date+"_"+kelas+".pdf"
+  );
 
-  pdf.save(filename);
-
- }catch(error){
-  console.error("PDF ERROR:",error);
-  alert("PDF gagal dibuat: "+error.message);
- }finally{
-  setBusy(button,false);
+ }catch(e){
+  console.error(e);
+  alert("Gagal mengunduh PDF: "+e.message);
  }
 }
 
