@@ -1,6 +1,5 @@
 
 <?php
-declare(strict_types=1);
 
 /*
  * API ABSENSI SISWA SD ISLAM AL AZIZIYAH
