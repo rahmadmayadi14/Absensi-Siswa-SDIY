@@ -1,9 +1,3 @@
-
-<?php
-declare(strict_types=1);
-
-header("Content-Type: application/json; charset=UTF-8");
-
 <?php
 declare(strict_types=1);
 
