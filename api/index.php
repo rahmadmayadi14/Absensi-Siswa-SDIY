@@ -1,7 +1,5 @@
-<?php
-declare(strict_types=1);
 
-// Letakkan kode PHP lainnya di bawah baris ini.
+<?php
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: https://rahmadmayadi14.github.io');
@@ -13,18 +11,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-function hasil(array $data, int $kode = 200): never {
+/* =====================================
+   FORMAT RESPONS
+===================================== */
+
+function hasil(array $data, int $kode = 200): void
+{
     http_response_code($kode);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-function input(): array {
-    $data = json_decode(file_get_contents('php://input'), true);
+/* =====================================
+   MEMBACA INPUT
+===================================== */
+
+function input(): array
+{
+    $raw = file_get_contents('php://input');
+    $data = json_decode($raw, true);
+
     return is_array($data) ? $data : $_POST;
 }
 
-function koneksi(): PDO {
+/* =====================================
+   KONEKSI DATABASE MYSQL
+===================================== */
+
+function koneksi(): PDO
+{
     static $pdo = null;
 
     if ($pdo instanceof PDO) {
@@ -36,16 +51,16 @@ function koneksi(): PDO {
     $user = getenv('DB_USER') ?: '';
     $pass = getenv('DB_PASS') ?: '';
 
-    if (!$host || !$nama || !$user) {
+    if ($host === '' || $nama === '' || $user === '') {
         hasil([
             'success' => false,
-            'message' => 'Pengaturan database belum lengkap.'
+            'message' => 'Konfigurasi database belum lengkap. Periksa DB_HOST, DB_NAME, dan DB_USER.'
         ], 500);
     }
 
     try {
         $pdo = new PDO(
-            "mysql:host=$host;dbname=$nama;charset=utf8mb4",
+            "mysql:host={$host};dbname={$nama};charset=utf8mb4",
             $user,
             $pass,
             [
@@ -58,6 +73,8 @@ function koneksi(): PDO {
         return $pdo;
 
     } catch (Throwable $e) {
+        error_log('Koneksi database gagal: ' . $e->getMessage());
+
         hasil([
             'success' => false,
             'message' => 'Koneksi MySQL gagal: ' . $e->getMessage()
@@ -65,13 +82,18 @@ function koneksi(): PDO {
     }
 }
 
-function buatToken(int $guruId): string {
+/* =====================================
+   MEMBUAT TOKEN LOGIN
+===================================== */
+
+function buatToken(int $guruId): string
+{
     $secret = getenv('APP_SECRET') ?: '';
 
     if (strlen($secret) < 24) {
         hasil([
             'success' => false,
-            'message' => 'APP_SECRET belum diatur dengan benar.'
+            'message' => 'APP_SECRET belum diatur atau terlalu pendek.'
         ], 500);
     }
 
@@ -85,46 +107,84 @@ function buatToken(int $guruId): string {
     return $payload . '.' . $signature;
 }
 
-function guruLogin(): int {
+/* =====================================
+   MEMERIKSA LOGIN GURU
+===================================== */
+
+function guruLogin(): int
+{
     $secret = getenv('APP_SECRET') ?: '';
 
     if (strlen($secret) < 24) {
-        hasil(['success' => false, 'message' => 'APP_SECRET belum diatur.'], 500);
+        hasil([
+            'success' => false,
+            'message' => 'APP_SECRET belum diatur.'
+        ], 500);
     }
 
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
 
-    if (!preg_match('/Bearer\s+(.+)/i', $header, $match)) {
-        hasil(['success' => false, 'message' => 'Silakan login kembali.'], 401);
+    if (!$header && function_exists('getallheaders')) {
+        $headers = getallheaders();
+        $header = $headers['Authorization'] ?? $headers['authorization'] ?? '';
     }
 
-    $bagian = explode('.', $match[1], 2);
+    if (!preg_match('/Bearer\s+(.+)/i', $header, $match)) {
+        hasil([
+            'success' => false,
+            'message' => 'Silakan login kembali.'
+        ], 401);
+    }
+
+    $bagian = explode('.', trim($match[1]), 2);
 
     if (count($bagian) !== 2) {
-        hasil(['success' => false, 'message' => 'Token tidak valid.'], 401);
+        hasil([
+            'success' => false,
+            'message' => 'Token tidak valid.'
+        ], 401);
     }
 
     $signature = hash_hmac('sha256', $bagian[0], $secret);
 
     if (!hash_equals($signature, $bagian[1])) {
-        hasil(['success' => false, 'message' => 'Token tidak valid.'], 401);
+        hasil([
+            'success' => false,
+            'message' => 'Token tidak valid.'
+        ], 401);
     }
 
-    $data = json_decode(base64_decode($bagian[0]), true);
+    $decoded = base64_decode($bagian[0], true);
+    $data = $decoded !== false ? json_decode($decoded, true) : null;
 
-    if (!$data || ($data['exp'] ?? 0) < time()) {
-        hasil(['success' => false, 'message' => 'Sesi login berakhir.'], 401);
+    if (
+        !is_array($data) ||
+        !isset($data['id']) ||
+        ($data['exp'] ?? 0) < time()
+    ) {
+        hasil([
+            'success' => false,
+            'message' => 'Sesi login berakhir. Silakan login kembali.'
+        ], 401);
     }
 
     return (int) $data['id'];
 }
 
+/* =====================================
+   ROUTER API
+===================================== */
+
 $aksi = $_GET['action'] ?? '';
 
 try {
+
     $pdo = koneksi();
 
-    // CEK KONEKSI API
+    /* =================================
+       CEK API DAN DATABASE
+    ================================= */
+
     if ($aksi === 'health') {
         hasil([
             'success' => true,
@@ -132,12 +192,16 @@ try {
         ]);
     }
 
-    // LOGIN GURU
+    /* =================================
+       LOGIN GURU
+    ================================= */
+
     if ($aksi === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+
         $data = input();
 
-        $username = trim((string)($data['username'] ?? ''));
-        $password = (string)($data['password'] ?? '');
+        $username = trim((string) ($data['username'] ?? ''));
+        $password = (string) ($data['password'] ?? '');
 
         if ($username === '' || $password === '') {
             hasil([
@@ -163,7 +227,7 @@ try {
             ], 401);
         }
 
-        $passwordDatabase = (string)$guru['Password'];
+        $passwordDatabase = (string) $guru['Password'];
 
         $valid = password_verify($password, $passwordDatabase)
             || hash_equals($passwordDatabase, $password);
@@ -175,8 +239,9 @@ try {
             ], 401);
         }
 
-        // Ubah password teks biasa menjadi hash setelah login berhasil.
+        // Ubah password teks biasa menjadi hash.
         if (!password_verify($password, $passwordDatabase)) {
+
             $update = $pdo->prepare("
                 UPDATE `guru`
                 SET `Password` = ?
@@ -191,20 +256,27 @@ try {
 
         hasil([
             'success' => true,
-            'token' => buatToken((int)$guru['id']),
+            'token' => buatToken((int) $guru['id']),
             'guru' => [
-                'id' => (int)$guru['id'],
+                'id' => (int) $guru['id'],
                 'nama' => $guru['Nama'],
                 'username' => $guru['Username']
             ]
         ]);
     }
 
-    // SEMUA AKSI BERIKUTNYA MEMERLUKAN LOGIN
+    /* =================================
+       AKSI SELANJUTNYA WAJIB LOGIN
+    ================================= */
+
     $guruId = guruLogin();
 
-    // PROFIL GURU
+    /* =================================
+       PROFIL GURU
+    ================================= */
+
     if ($aksi === 'profile') {
+
         $q = $pdo->prepare("
             SELECT `id`, `Nama`, `Username`
             FROM `guru`
@@ -215,21 +287,28 @@ try {
         $guru = $q->fetch();
 
         if (!$guru) {
-            hasil(['success' => false, 'message' => 'Guru tidak ditemukan.'], 404);
+            hasil([
+                'success' => false,
+                'message' => 'Guru tidak ditemukan.'
+            ], 404);
         }
 
         hasil([
             'success' => true,
             'guru' => [
-                'id' => (int)$guru['id'],
+                'id' => (int) $guru['id'],
                 'nama' => $guru['Nama'],
                 'username' => $guru['Username']
             ]
         ]);
     }
 
-    // DATA KELAS
+    /* =================================
+       DATA KELAS
+    ================================= */
+
     if ($aksi === 'classes') {
+
         $data = $pdo->query("
             SELECT
                 `Id` AS id,
@@ -238,11 +317,18 @@ try {
             ORDER BY `Nama kelas`
         ")->fetchAll();
 
-        hasil(['success' => true, 'data' => $data]);
+        hasil([
+            'success' => true,
+            'data' => $data
+        ]);
     }
 
-    // DATA SISWA
+    /* =================================
+       DATA SISWA
+    ================================= */
+
     if ($aksi === 'students') {
+
         $data = $pdo->query("
             SELECT
                 s.`id`,
@@ -256,16 +342,23 @@ try {
             ORDER BY k.`Nama kelas`, s.`Nama`
         ")->fetchAll();
 
-        hasil(['success' => true, 'data' => $data]);
+        hasil([
+            'success' => true,
+            'data' => $data
+        ]);
     }
 
-    // TAMBAH SISWA
+    /* =================================
+       TAMBAH SISWA
+    ================================= */
+
     if ($aksi === 'student_create' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+
         $data = input();
 
-        $nama = trim((string)($data['nama'] ?? ''));
-        $nis = trim((string)($data['nis'] ?? ''));
-        $kelasId = (int)($data['kelas_id'] ?? 0);
+        $nama = trim((string) ($data['nama'] ?? ''));
+        $nis = trim((string) ($data['nis'] ?? ''));
+        $kelasId = (int) ($data['kelas_id'] ?? 0);
 
         if ($nama === '' || $kelasId < 1) {
             hasil([
@@ -274,11 +367,19 @@ try {
             ], 422);
         }
 
-        $cek = $pdo->prepare("SELECT `Id` FROM `kelas` WHERE `Id` = ?");
+        $cek = $pdo->prepare("
+            SELECT `Id`
+            FROM `kelas`
+            WHERE `Id` = ?
+        ");
+
         $cek->execute([$kelasId]);
 
         if (!$cek->fetch()) {
-            hasil(['success' => false, 'message' => 'Kelas tidak ditemukan.'], 422);
+            hasil([
+                'success' => false,
+                'message' => 'Kelas tidak ditemukan.'
+            ], 422);
         }
 
         $q = $pdo->prepare("
@@ -287,94 +388,161 @@ try {
             VALUES (?, ?, ?, NOW())
         ");
 
-        $q->execute([$nama, $nis, $kelasId]);
+        $q->execute([
+            $nama,
+            $nis,
+            $kelasId
+        ]);
 
         hasil([
             'success' => true,
-            'id' => (int)$pdo->lastInsertId(),
+            'id' => (int) $pdo->lastInsertId(),
             'message' => 'Siswa berhasil ditambahkan.'
         ]);
     }
 
-    // HAPUS SISWA
+    /* =================================
+       HAPUS SISWA
+    ================================= */
+
     if ($aksi === 'student_delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        $id = (int)(input()['id'] ?? 0);
+
+        $data = input();
+        $id = (int) ($data['id'] ?? 0);
 
         if ($id < 1) {
-            hasil(['success' => false, 'message' => 'ID siswa tidak valid.'], 422);
+            hasil([
+                'success' => false,
+                'message' => 'ID siswa tidak valid.'
+            ], 422);
         }
 
         $pdo->beginTransaction();
 
-        $q = $pdo->prepare("DELETE FROM `absensi` WHERE `Siswa id` = ?");
+        $q = $pdo->prepare("
+            DELETE FROM `absensi`
+            WHERE `Siswa id` = ?
+        ");
+
         $q->execute([$id]);
 
-        $q = $pdo->prepare("DELETE FROM `siswa` WHERE `id` = ?");
+        $q = $pdo->prepare("
+            DELETE FROM `siswa`
+            WHERE `id` = ?
+        ");
+
         $q->execute([$id]);
 
         $pdo->commit();
 
-        hasil(['success' => true, 'message' => 'Siswa berhasil dihapus.']);
+        hasil([
+            'success' => true,
+            'message' => 'Siswa berhasil dihapus.'
+        ]);
     }
 
-    // SIMPAN ABSENSI
+    /* =================================
+       SIMPAN ABSENSI
+    ================================= */
+
     if ($aksi === 'attendance_save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+
         $data = input();
 
-        $siswaId = (int)($data['student_id'] ?? 0);
-        $tanggal = (string)($data['tanggal'] ?? date('Y-m-d'));
-        $status = (string)($data['status'] ?? 'Hadir');
+        $siswaId = (int) ($data['student_id'] ?? 0);
+        $tanggal = (string) ($data['tanggal'] ?? date('Y-m-d'));
+        $status = (string) ($data['status'] ?? 'Hadir');
+
+        $tanggalObj = DateTime::createFromFormat('!Y-m-d', $tanggal);
 
         if (
             $siswaId < 1 ||
+            !$tanggalObj ||
+            $tanggalObj->format('Y-m-d') !== $tanggal ||
             !in_array($status, ['Hadir', 'Izin', 'Sakit', 'Alpa'], true)
         ) {
-            hasil(['success' => false, 'message' => 'Data absensi tidak valid.'], 422);
+            hasil([
+                'success' => false,
+                'message' => 'Data absensi tidak valid.'
+            ], 422);
         }
 
-        $cek = $pdo->prepare("SELECT `id` FROM `siswa` WHERE `id` = ?");
+        $cek = $pdo->prepare("
+            SELECT `id`
+            FROM `siswa`
+            WHERE `id` = ?
+        ");
+
         $cek->execute([$siswaId]);
 
         if (!$cek->fetch()) {
-            hasil(['success' => false, 'message' => 'Siswa tidak ditemukan.'], 404);
+            hasil([
+                'success' => false,
+                'message' => 'Siswa tidak ditemukan.'
+            ], 404);
         }
 
         $cek = $pdo->prepare("
             SELECT `Id`
             FROM `absensi`
-            WHERE `Siswa id` = ? AND `Tanggal` = ?
+            WHERE `Siswa id` = ?
+              AND `Tanggal` = ?
             LIMIT 1
         ");
 
-        $cek->execute([$siswaId, $tanggal]);
+        $cek->execute([
+            $siswaId,
+            $tanggal
+        ]);
+
         $absensiId = $cek->fetchColumn();
 
         if ($absensiId) {
+
             $q = $pdo->prepare("
                 UPDATE `absensi`
-                SET `Guru id` = ?, `Status` = ?
+                SET
+                    `Guru id` = ?,
+                    `Status` = ?
                 WHERE `Id` = ?
             ");
 
-            $q->execute([$guruId, $status, $absensiId]);
+            $q->execute([
+                $guruId,
+                $status,
+                $absensiId
+            ]);
 
         } else {
+
             $q = $pdo->prepare("
                 INSERT INTO `absensi`
                     (`Siswa id`, `Guru id`, `Tanggal`, `Status`, `Created at`)
                 VALUES (?, ?, ?, ?, NOW())
             ");
 
-            $q->execute([$siswaId, $guruId, $tanggal, $status]);
+            $q->execute([
+                $siswaId,
+                $guruId,
+                $tanggal,
+                $status
+            ]);
         }
 
-        hasil(['success' => true, 'message' => 'Absensi berhasil disimpan.']);
+        hasil([
+            'success' => true,
+            'message' => 'Absensi berhasil disimpan.'
+        ]);
     }
 
-    // REKAP HARIAN
+    /* =================================
+       REKAP HARIAN
+    ================================= */
+
     if ($aksi === 'attendance') {
+
         $tanggal = $_GET['tanggal'] ?? date('Y-m-d');
-        $kelasId = (int)($_GET['kelas_id'] ?? 0);
+        $kelasId = (int) ($_GET['kelas_id'] ?? 0);
 
         $sql = "
             SELECT
@@ -388,8 +556,10 @@ try {
                 s.`Kelas id` AS kelas_id,
                 k.`Nama kelas` AS kelas
             FROM `absensi` a
-            JOIN `siswa` s ON s.`id` = a.`Siswa id`
-            LEFT JOIN `kelas` k ON k.`Id` = s.`Kelas id`
+            JOIN `siswa` s
+                ON s.`id` = a.`Siswa id`
+            LEFT JOIN `kelas` k
+                ON k.`Id` = s.`Kelas id`
             WHERE a.`Tanggal` = ?
         ";
 
@@ -405,16 +575,26 @@ try {
         $q = $pdo->prepare($sql);
         $q->execute($parameter);
 
-        hasil(['success' => true, 'data' => $q->fetchAll()]);
+        hasil([
+            'success' => true,
+            'data' => $q->fetchAll()
+        ]);
     }
 
-    // REKAP BULANAN
-    if ($aksi === 'monthly') {
-        $bulan = $_GET['bulan'] ?? date('Y-m');
-        $kelasId = (int)($_GET['kelas_id'] ?? 0);
+    /* =================================
+       REKAP BULANAN
+    ================================= */
 
-        if (!preg_match('/^\d{4}-\d{2}$/', $bulan)) {
-            hasil(['success' => false, 'message' => 'Format bulan harus YYYY-MM.'], 422);
+    if ($aksi === 'monthly') {
+
+        $bulan = $_GET['bulan'] ?? date('Y-m');
+        $kelasId = (int) ($_GET['kelas_id'] ?? 0);
+
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $bulan)) {
+            hasil([
+                'success' => false,
+                'message' => 'Format bulan harus YYYY-MM.'
+            ], 422);
         }
 
         $sql = "
@@ -427,8 +607,10 @@ try {
                 s.`Kelas id` AS kelas_id,
                 k.`Nama kelas` AS kelas
             FROM `absensi` a
-            JOIN `siswa` s ON s.`id` = a.`Siswa id`
-            LEFT JOIN `kelas` k ON k.`Id` = s.`Kelas id`
+            JOIN `siswa` s
+                ON s.`id` = a.`Siswa id`
+            LEFT JOIN `kelas` k
+                ON k.`Id` = s.`Kelas id`
             WHERE DATE_FORMAT(a.`Tanggal`, '%Y-%m') = ?
         ";
 
@@ -444,8 +626,15 @@ try {
         $q = $pdo->prepare($sql);
         $q->execute($parameter);
 
-        hasil(['success' => true, 'data' => $q->fetchAll()]);
+        hasil([
+            'success' => true,
+            'data' => $q->fetchAll()
+        ]);
     }
+
+    /* =================================
+       AKSI TIDAK DIKENAL
+    ================================= */
 
     hasil([
         'success' => false,
@@ -453,9 +642,12 @@ try {
     ], 404);
 
 } catch (Throwable $e) {
-    if (isset($pdo) && $pdo->inTransaction()) {
+
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
         $pdo->rollBack();
     }
+
+    error_log('API Absensi: ' . $e->getMessage());
 
     hasil([
         'success' => false,
