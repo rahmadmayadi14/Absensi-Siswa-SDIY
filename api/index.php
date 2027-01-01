@@ -1,12 +1,6 @@
 
 <?php
 
-/*
- * API ABSENSI SISWA SD ISLAM AL AZIZIYAH
- * Database: MySQL
- * Tidak menggunakan Supabase, Firebase, atau Google Apps Script.
- */
-
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: https://rahmadmayadi14.github.io');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
