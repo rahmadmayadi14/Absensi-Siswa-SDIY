@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 header("Content-Type: application/json; charset=UTF-8");
+
+<?php
+declare(strict_types=1);
+
+header("Content-Type: application/json; charset=UTF-8");
 header("Access-Control-Allow-Origin: https://rahmadmayadi14.github.io");
 header("Access-Control-Allow-Methods: GET, POST, OPTIONS");
 header("Access-Control-Allow-Headers: Content-Type, Authorization");
