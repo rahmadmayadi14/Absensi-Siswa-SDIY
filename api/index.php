@@ -1,5 +1,8 @@
 
 <?php
+declare(strict_types=1);
+
+// Letakkan kode PHP lainnya di bawah baris ini.
 
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: https://rahmadmayadi14.github.io');
