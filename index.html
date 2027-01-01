@@ -5,753 +5,965 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Absensi Siswa - SD Islam Al Aziziyah</title>
-<link rel="icon" href="./logopondok.png">
+
 <script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
 <style>
+:root {
+ --primary:#126b45;
+ --dark:#084c32;
+ --light:#eaf6ef;
+ --danger:#c62828;
+ --warning:#f5a623;
+ --blue:#1769aa;
+}
 *{box-sizing:border-box}
-body{margin:0;background:#f1f5f9;color:#1e293b;font:15px Arial,sans-serif}
-header{background:#075985;color:white;text-align:center;padding:15px}
-header img{width:100px;height:100px;object-fit:contain}
-header h2{font-size:20px;margin:7px}
-header p{margin:5px}
-.wrap{max-width:1100px;margin:auto;padding:14px}
-.card{background:white;padding:17px;border-radius:12px;margin-bottom:14px;box-shadow:0 2px 8px #0001}
-h3{color:#075985;margin:0 0 13px}
-label{display:block;font-weight:bold;margin:10px 0 5px}
-input,select{width:100%;padding:11px;border:1px solid #cbd5e1;border-radius:7px;font:inherit;margin-bottom:7px}
-button{border:0;background:#0284c7;color:white;border-radius:7px;padding:10px 13px;margin:3px;cursor:pointer}
-button:disabled{opacity:.5}
-.green{background:#16a34a}
-.red{background:#dc2626}
-.gray{background:#64748b}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#f3f6f4;
+ color:#26332b;
+}
+header{
+ background:linear-gradient(120deg,var(--dark),var(--primary));
+ color:white;
+ padding:16px;
+ text-align:center;
+}
+.header-logo{
+ width:75px;height:75px;object-fit:contain;
+ background:white;border-radius:50%;padding:4px;
+}
+header h2{margin:8px 0 4px;font-size:21px}
+header p{margin:4px;font-size:13px}
+.container{max-width:1100px;margin:auto;padding:14px}
+.card{
+ background:white;border-radius:12px;padding:16px;
+ margin-bottom:14px;
+ box-shadow:0 2px 9px #0000000d;
+}
+h3{color:var(--dark);margin-top:0}
+input,select,button{
+ font:inherit;
+}
+input,select{
+ width:100%;padding:11px;
+ border:1px solid #ccd7cf;border-radius:7px;
+ margin:5px 0 12px;background:white;
+}
+button{
+ border:0;border-radius:7px;padding:10px 14px;
+ cursor:pointer;font-weight:bold;
+ color:white;background:var(--primary);
+ margin:3px;
+}
+button:hover{opacity:.9}
+button.secondary{background:var(--blue)}
+button.danger{background:var(--danger)}
+button.gray{background:#65716a}
+button.warning{background:#d58a12}
+button:disabled{opacity:.5;cursor:not-allowed}
 .hidden{display:none!important}
-.tabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}
-.tabs button{flex:1;min-width:105px}
-.tabs .active{background:#075985;outline:2px solid #7dd3fc}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
-.stat{background:#e0f2fe;border-radius:8px;padding:13px}
-.stat b{display:block;font-size:25px;color:#075985;margin-top:5px}
-.tablewrap{overflow:auto}
+.tabs{
+ display:flex;gap:6px;overflow-x:auto;
+ padding:8px 0;margin-bottom:12px;
+}
+.tabs button{white-space:nowrap;font-size:13px}
+.stats{
+ display:grid;grid-template-columns:repeat(4,1fr);gap:9px;
+}
+.stat{
+ background:var(--light);padding:13px 7px;
+ border-radius:9px;text-align:center;
+}
+.stat strong{display:block;font-size:23px;color:var(--dark)}
+.stat span{font-size:12px}
 table{width:100%;border-collapse:collapse;font-size:13px}
-td,th{border:1px solid #e2e8f0;padding:8px;text-align:left}
-th{background:#e0f2fe}
-.msg{padding:9px;background:#e0f2fe;border-radius:7px;margin:8px 0;white-space:pre-wrap}
-.muted{font-size:12px;color:#64748b}
-footer{text-align:center;color:#64748b;padding:20px;font-size:12px}
-#reader{max-width:440px;margin:10px auto}
+th,td{padding:9px 7px;border-bottom:1px solid #e4eae5;text-align:left}
+th{background:#edf5ef;color:var(--dark)}
+.table-wrap{overflow-x:auto}
+.status{
+ display:inline-block;padding:4px 7px;border-radius:5px;
+ background:#e9f5ec;font-size:12px;
+}
+.notice{padding:10px;border-radius:7px;margin:8px 0;background:#edf5ef}
+.error{background:#ffebee;color:#a51d28}
+.success{background:#e5f5e9;color:#155b30}
+#reader{max-width:500px;margin:auto}
+#loginBox{max-width:420px;margin:35px auto}
+footer{text-align:center;color:#68756d;font-size:12px;padding:20px}
+.actions{display:flex;flex-wrap:wrap;gap:4px}
 @media(max-width:600px){
-.wrap{padding:8px}.card{padding:12px}
-.stats{grid-template-columns:1fr}
-header img{width:75px;height:75px}
-table{font-size:12px}
+ .stats{grid-template-columns:repeat(2,1fr)}
+ header h2{font-size:18px}
+ .container{padding:9px}
+ .card{padding:12px}
+ table{font-size:12px}
+}
+@media print{
+ header,.tabs,.no-print,button,footer{display:none!important}
+ body{background:white}
+ .card{box-shadow:none;border:0}
+ .container{max-width:100%;padding:0}
 }
 </style>
 </head>
+
 <body>
 
 <header>
-<img src="./logopondok.png" alt="Logo sekolah">
-<h2>ABSENSI SISWA BERBASIS QR CODE</h2>
-<p>SD ISLAM AL AZIZIYAH</p>
-<p>Semester Genap | Tahun Ajaran 2026–2027</p>
+ <img src="./logopondok.png" class="header-logo"
+      onerror="this.style.display='none'" alt="Logo sekolah">
+ <h2>ABSENSI SISWA BERBASIS QR CODE</h2>
+ <p>SD ISLAM AL AZIZIYAH</p>
+ <p>Semester Genap | Tahun Ajaran 2026–2027</p>
 </header>
 
-<main class="wrap">
+<div class="container">
 
-<section id="login" class="card">
-<h3>Login Guru</h3>
-<label>Username</label>
-<input id="username" autocomplete="username" placeholder="Masukkan username">
-<label>Password</label>
-<input id="password" type="password" autocomplete="current-password" placeholder="Masukkan password">
-<button id="loginBtn" class="green" style="width:100%">LOGIN</button>
-<div id="loginMsg" class="muted"></div>
-</section>
+<!-- LOGIN -->
+<div id="loginBox" class="card">
+ <h3>Login Guru</h3>
+ <div id="loginMessage"></div>
+ <label>Username</label>
+ <input id="username" autocomplete="username" placeholder="Masukkan username">
+ <label>Password</label>
+ <input id="password" type="password" autocomplete="current-password"
+        placeholder="Masukkan password">
+ <button style="width:100%" onclick="login()">MASUK</button>
+</div>
 
+<!-- APLIKASI -->
 <div id="app" class="hidden">
 
-<section class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-<div>
-<b id="guruName">Guru</b>
-<div class="muted">SD Islam Al Aziziyah</div>
-</div>
-<button id="logout" class="red">Keluar</button>
-</section>
+ <div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+   <div>
+    <b id="guruNama">Guru</b>
+    <div style="font-size:12px;color:#667">SD Islam Al Aziziyah</div>
+   </div>
+   <button class="danger" onclick="logout()">Keluar</button>
+  </div>
+ </div>
 
-<nav class="tabs">
-<button data-tab="home" class="active">Beranda</button>
-<button data-tab="siswa">Data Siswa</button>
-<button data-tab="scan">Scan QR</button>
-<button data-tab="manual">Absensi Manual</button>
-<button data-tab="rekap">Rekap Absensi</button>
-</nav>
+ <div class="tabs no-print">
+  <button onclick="showPage('dashboard')">Dashboard</button>
+  <button onclick="showPage('siswa')">Data Siswa</button>
+  <button onclick="showPage('scan')">Scan QR</button>
+  <button onclick="showPage('manual')">Absensi Manual</button>
+  <button onclick="showPage('harian')">Rekap Harian</button>
+  <button onclick="showPage('bulanan')">Rekap Bulanan</button>
+ </div>
 
-<section id="home" class="pane">
-<div class="card">
-<h3>Dashboard Absensi</h3>
-<p>Tanggal: <b id="todayLabel"></b></p>
-<div class="stats">
-<div class="stat">Total Siswa<b id="totalSiswa">0</b></div>
-<div class="stat">Sudah Absen<b id="sudahAbsen">0</b></div>
-<div class="stat">Belum Absen<b id="belumAbsen">0</b></div>
-</div>
-</div>
-</section>
+ <!-- DASHBOARD -->
+ <section id="page-dashboard">
+  <div class="card">
+   <h3>Dashboard Absensi</h3>
+   <label>Tanggal</label>
+   <input type="date" id="dashTanggal">
+   <div class="stats">
+    <div class="stat"><strong id="totalSiswa">0</strong><span>Total Siswa</span></div>
+    <div class="stat"><strong id="jumlahHadir">0</strong><span>Hadir</span></div>
+    <div class="stat"><strong id="jumlahIzin">0</strong><span>Izin / Sakit</span></div>
+    <div class="stat"><strong id="jumlahAlpa">0</strong><span>Alpa / Belum</span></div>
+   </div>
+  </div>
+ </section>
 
-<section id="siswa" class="pane hidden">
-<div class="card">
-<h3>Tambah Siswa</h3>
-<label>Nama siswa</label>
-<input id="namaSiswa" placeholder="Nama lengkap">
-<label>Kelas</label>
-<select id="kelasSiswa"><option value="">Memuat kelas...</option></select>
-<label>NIS</label>
-<input id="nisSiswa" placeholder="Nomor Induk Siswa">
-<button id="simpanSiswa" class="green">Simpan Siswa</button>
-<div id="siswaMsg" class="muted"></div>
+ <!-- DATA SISWA -->
+ <section id="page-siswa" class="hidden">
+  <div class="card">
+   <h3>Tambah Data Siswa</h3>
+   <label>Nama Siswa</label>
+   <input id="namaSiswa" placeholder="Nama lengkap siswa">
+   <label>NIS</label>
+   <input id="nisSiswa" placeholder="Nomor induk siswa">
+   <label>Kelas</label>
+   <select id="kelasSiswa"></select>
+   <button onclick="tambahSiswa()">Simpan Siswa</button>
+  </div>
+
+  <div class="card">
+   <h3>Import Data Siswa Excel / CSV</h3>
+   <p style="font-size:13px">
+    Kolom file: <b>nama, nis, kelas</b>. Contoh kelas: 1A, 2B, 6C.
+   </p>
+   <input type="file" id="fileExcel" accept=".xlsx,.xls,.csv">
+   <button class="secondary" onclick="importExcel()">Import Data</button>
+   <button class="gray" onclick="templateExcel()">Download Template</button>
+  </div>
+
+  <div class="card">
+   <h3>Daftar Siswa</h3>
+   <input id="cariSiswa" placeholder="Cari nama atau NIS..."
+          oninput="tampilkanSiswa()">
+   <select id="filterKelas" onchange="tampilkanSiswa()">
+    <option value="">Semua Kelas</option>
+   </select>
+   <div class="actions no-print">
+    <button class="secondary" onclick="cetakSiswa()">Cetak Daftar</button>
+    <button class="secondary" onclick="exportSiswa()">Export CSV</button>
+    <button onclick="downloadQRKelas()">Download QR Kelas (ZIP PDF)</button>
+   </div>
+   <div class="table-wrap">
+    <table>
+     <thead><tr>
+      <th>No</th><th>Nama</th><th>NIS</th><th>Kelas</th><th>QR</th><th class="no-print">Aksi</th>
+     </tr></thead>
+     <tbody id="tabelSiswa"></tbody>
+    </table>
+   </div>
+  </div>
+ </section>
+
+ <!-- SCAN QR -->
+ <section id="page-scan" class="hidden">
+  <div class="card">
+   <h3>Scan QR Code Siswa</h3>
+   <p>Arahkan kamera ke QR Code siswa untuk mencatat kehadiran.</p>
+   <div id="reader"></div>
+   <div id="scanMessage" class="notice">Kamera belum dijalankan.</div>
+   <button onclick="mulaiScan()">Mulai Kamera</button>
+   <button class="danger" onclick="stopScan()">Hentikan Kamera</button>
+  </div>
+ </section>
+
+ <!-- ABSENSI MANUAL -->
+ <section id="page-manual" class="hidden">
+  <div class="card">
+   <h3>Absensi Manual</h3>
+   <label>Tanggal</label>
+   <input type="date" id="manualTanggal">
+   <label>Kelas</label>
+   <select id="manualKelas" onchange="tampilkanManual()"></select>
+   <div id="daftarManual"></div>
+   <button onclick="simpanSemuaManual()">Simpan Absensi</button>
+  </div>
+ </section>
+
+ <!-- REKAP HARIAN -->
+ <section id="page-harian" class="hidden">
+  <div class="card">
+   <h3>Rekap Absensi Harian</h3>
+   <label>Tanggal</label>
+   <input type="date" id="harianTanggal">
+   <button onclick="muatHarian()">Tampilkan Rekap</button>
+   <button class="secondary" onclick="exportHarian()">Export CSV</button>
+   <button class="gray" onclick="window.print()">Cetak</button>
+   <div class="table-wrap">
+    <table>
+     <thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>Tanggal</th><th>Status</th></tr></thead>
+     <tbody id="tabelHarian"></tbody>
+    </table>
+   </div>
+  </div>
+ </section>
+
+ <!-- REKAP BULANAN -->
+ <section id="page-bulanan" class="hidden">
+  <div class="card">
+   <h3>Rekap Absensi Bulanan</h3>
+   <label>Bulan</label>
+   <input type="month" id="bulanRekap">
+   <button onclick="muatBulanan()">Tampilkan Rekap</button>
+   <button class="secondary" onclick="exportBulanan()">Export CSV</button>
+   <button class="gray" onclick="window.print()">Cetak</button>
+   <div class="table-wrap">
+    <table>
+     <thead>
+      <tr><th>No</th><th>Nama</th><th>Kelas</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th></tr>
+     </thead>
+     <tbody id="tabelBulanan"></tbody>
+    </table>
+   </div>
+  </div>
+ </section>
+
+</div>
 </div>
 
-<div class="card">
-<h3>Daftar Siswa</h3>
-<input id="cariSiswa" placeholder="Cari nama atau NIS">
-<div class="tablewrap">
-<table>
-<thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>Aksi</th></tr></thead>
-<tbody id="daftarSiswa"></tbody>
-</table>
-</div>
-</div>
-</section>
-
-<section id="scan" class="pane hidden">
-<div class="card">
-<h3>Scan QR Code Siswa</h3>
-<p class="muted">Izinkan kamera. QR berisi ID siswa atau format ABSENSI:ID.</p>
-<button id="mulaiScan" class="green">Mulai Kamera</button>
-<button id="stopScan" class="red">Hentikan</button>
-<div id="reader"></div>
-<div id="scanMsg" class="msg">Kamera belum diaktifkan.</div>
-</div>
-</section>
-
-<section id="manual" class="pane hidden">
-<div class="card">
-<h3>Absensi Manual</h3>
-<label>Pilih siswa</label>
-<select id="pilihSiswa"><option value="">Pilih siswa</option></select>
-<label>Tanggal</label>
-<input id="tanggalManual" type="date">
-<label>Status</label>
-<select id="statusManual">
-<option>Hadir</option><option>Izin</option><option>Sakit</option><option>Alpa</option>
-</select>
-<button id="simpanManual" class="green">Simpan Absensi</button>
-<div id="manualMsg" class="muted"></div>
-</div>
-</section>
-
-<section id="rekap" class="pane hidden">
-<div class="card">
-<h3>Rekap Harian</h3>
-<label>Tanggal</label>
-<input type="date" id="tanggalRekap">
-<button id="tampilHarian">Tampilkan</button>
-<button id="csvHarian" class="green">Ekspor CSV</button>
-<div class="tablewrap">
-<table>
-<thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>Status</th></tr></thead>
-<tbody id="tabelHarian"></tbody>
-</table>
-</div>
-<p id="infoHarian" class="muted"></p>
-</div>
-
-<div class="card">
-<h3>Rekap Bulanan</h3>
-<label>Bulan</label>
-<input type="month" id="bulanRekap">
-<button id="tampilBulanan">Tampilkan</button>
-<button id="csvBulanan" class="green">Ekspor CSV</button>
-<div class="tablewrap">
-<table>
-<thead><tr><th>No</th><th>Nama</th><th>Kelas</th><th>NIS</th><th>Hadir</th><th>Izin</th><th>Sakit</th><th>Alpa</th></tr></thead>
-<tbody id="tabelBulanan"></tbody>
-</table>
-</div>
-<p id="infoBulanan" class="muted"></p>
-</div>
-</section>
-
-</div>
-</main>
-
-<footer>SD Islam Al Aziziyah | Rahmad Mayadi | Aplikasi Absensi Siswa | 2027</footer>
+<footer>
+ SD Islam Al Aziziyah | Rahmad Mayadi | Aplikasi Absensi Siswa | 2027
+</footer>
 
 <script>
-'use strict';
+/* =====================================================
+   KONFIGURASI API - PHP + MYSQL INFINITYFREE
+===================================================== */
+const API = 'https://absensi-sdiy.rf.gd/api/index.php';
 
-/* ALAMAT API INFINITYFREE */
-const API='https://absensi-sdiy.rf.gd/api/index.php';
+let token = localStorage.getItem('absensi_token') || '';
+let guru = null;
+let kelas = [];
+let siswa = [];
+let harian = [];
+let bulanan = [];
+let scanner = null;
+let scanLock = false;
 
-let token=localStorage.getItem('absensi_token')||'';
-let guru=null,kelas=[],siswa=[],harian=[],bulanan=[];
-let qr=null,scanLock=false;
+/* =====================================================
+   FUNGSI KOMUNIKASI API
+===================================================== */
+async function api(aksi, data = null, method = 'GET') {
+ const url = API + '?aksi=' + encodeURIComponent(aksi);
 
-const $=id=>document.getElementById(id);
+ const headers = {'Accept':'application/json'};
+ if (token) headers['Authorization'] = 'Bearer ' + token;
 
-const today=()=>{
- const d=new Date();
- return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
-};
+ const options = {method, headers};
 
-/* FUNGSI KONEKSI API */
-async function api(action,method='GET',data=null,auth=true){
-
- const [name,...query]=String(action).split('&');
-
- const url=API+'?aksi='+encodeURIComponent(name)+
- (query.length?'&'+query.join('&'):'');
-
- const headers={};
-
- if(method!=='GET'){
-  headers['Content-Type']='application/json';
+ if (data !== null) {
+  headers['Content-Type'] = 'application/json';
+  options.body = JSON.stringify(data);
  }
 
- if(auth&&token){
-  headers.Authorization='Bearer '+token;
- }
-
- const opt={method,headers};
-
- if(data!==null){
-  opt.body=JSON.stringify(data);
- }
-
- let res;
-
- try{
-  res=await fetch(url,opt);
- }catch(e){
+ let response;
+ try {
+  response = await fetch(url, options);
+ } catch (e) {
   throw new Error('Tidak dapat menghubungi server API. Periksa koneksi internet.');
  }
 
- let j;
+ const raw = await response.text();
+ let result;
 
- try{
-  j=await res.json();
- }catch(e){
-  throw new Error('Server tidak mengirim JSON (HTTP '+res.status+').');
+ try {
+  result = JSON.parse(raw);
+ } catch (e) {
+  throw new Error('Server tidak mengirim JSON. HTTP ' + response.status + '. ' + raw.substring(0,180));
  }
 
- if(!res.ok||j.success===false){
-  throw new Error(j.message||('HTTP '+res.status));
+ if (!response.ok || result.success === false) {
+  throw new Error(result.message || ('HTTP ' + response.status));
  }
 
- return j;
+ return result;
 }
 
-function message(id,text,error=false){
- $(id).textContent=text;
- $(id).style.color=error?'#dc2626':'#166534';
+function dataAPI(result) {
+ if (Array.isArray(result)) return result;
+ if (Array.isArray(result.data)) return result.data;
+ if (Array.isArray(result.data?.data)) return result.data.data;
+ if (Array.isArray(result.data?.items)) return result.data.items;
+ if (Array.isArray(result.kelas)) return result.kelas;
+ if (Array.isArray(result.siswa)) return result.siswa;
+ return [];
 }
 
-function escapeHtml(s){
- return String(s??'').replace(/[&<>"']/g,c=>({
- '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+function esc(value) {
+ return String(value ?? '').replace(/[&<>"']/g, c => ({
+  '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
  }[c]));
 }
 
-/* LOGIN */
-async function login(){
+function tanggalHariIni() {
+ const d = new Date();
+ const offset = d.getTimezoneOffset();
+ return new Date(d.getTime() - offset*60000).toISOString().slice(0,10);
+}
 
- const b=$('loginBtn');
- b.disabled=true;
- b.textContent='Memeriksa...';
+function pesan(id, text, error=false) {
+ const el = document.getElementById(id);
+ if (!el) return;
+ el.className = 'notice ' + (error ? 'error' : 'success');
+ el.textContent = text;
+}
 
- try{
+/* =====================================================
+   LOGIN DAN PROFIL GURU
+===================================================== */
+async function login() {
+ const username = document.getElementById('username').value.trim();
+ const password = document.getElementById('password').value;
 
-  const r=await api('login','POST',{
-   username:$('username').value.trim(),
-   password:$('password').value
-  },false);
+ if (!username || !password) {
+  pesan('loginMessage','Username dan password harus diisi.',true);
+  return;
+ }
 
-  token=r.token;
-  guru=r.guru;
+ try {
+  const r = await api('login',{username,password},'POST');
+  token = r.token || r.data?.token || '';
+  if (!token) throw new Error('Token login tidak ditemukan dari server.');
 
   localStorage.setItem('absensi_token',token);
+  guru = r.guru || r.data?.guru || null;
 
-  await openApp();
-
- }catch(e){
-
-  message('loginMsg',e.message,true);
-
- }finally{
-
-  b.disabled=false;
-  b.textContent='LOGIN';
+  await masukAplikasi();
+ } catch(e) {
+  pesan('loginMessage',e.message,true);
  }
 }
 
-/* BUKA APLIKASI */
-async function openApp(){
+async function masukAplikasi() {
+ document.getElementById('loginBox').classList.add('hidden');
+ document.getElementById('app').classList.remove('hidden');
 
- try{
+ try {
+  const p = await api('profile');
+  guru = p.guru || p.data?.guru || p.data || guru;
 
-  const p=await api('profile');
-  guru=p.guru||guru;
+  document.getElementById('guruNama').textContent =
+   guru?.nama || guru?.nama_guru || guru?.username || 'Guru';
 
-  $('guruName').textContent=guru?.nama||'Guru';
-  $('login').classList.add('hidden');
-  $('app').classList.remove('hidden');
+  await muatKelas();
+  await muatSiswa();
 
-  await loadAll();
+  document.getElementById('dashTanggal').value = tanggalHariIni();
+  document.getElementById('manualTanggal').value = tanggalHariIni();
+  document.getElementById('harianTanggal').value = tanggalHariIni();
 
- }catch(e){
+  const now = new Date();
+  document.getElementById('bulanRekap').value =
+   now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
 
-  token='';
-  localStorage.removeItem('absensi_token');
-
-  $('app').classList.add('hidden');
-  $('login').classList.remove('hidden');
-
-  message('loginMsg',e.message,true);
+  await updateDashboard();
+ } catch(e) {
+  alert('Gagal memuat aplikasi: ' + e.message);
  }
 }
 
-/* MUAT DATA */
-async function loadAll(){
+async function cekLogin() {
+ if (!token) return;
 
- const [k,s]=await Promise.all([
-  api('kelas'),
-  api('siswa')
- ]);
-
- kelas=k.data||[];
- siswa=s.data||[];
-
- fillClasses();
- renderStudents();
- renderStudentOptions();
-
- await dashboard();
- await dailyReport();
-}
-
-function fillClasses(){
-
- $('kelasSiswa').innerHTML=
- '<option value="">Pilih kelas</option>'+
- kelas.map(k=>
- `<option value="${k.id}">${escapeHtml(k.nama)}</option>`
- ).join('');
-}
-
-function renderStudents(){
-
- const q=$('cariSiswa').value.toLowerCase();
-
- const rows=siswa.filter(s=>
-  [s.nama,s.nis,s.kelas].some(x=>
-   String(x||'').toLowerCase().includes(q)
-  )
- );
-
- $('daftarSiswa').innerHTML=rows.map((s,i)=>`
- <tr>
- <td>${i+1}</td>
- <td>${escapeHtml(s.nama)}</td>
- <td>${escapeHtml(s.kelas||'')}</td>
- <td>${escapeHtml(s.nis)}</td>
- <td>
- <button data-qr="${s.id}">QR</button>
- <button class="red" data-del="${s.id}">Hapus</button>
- </td>
- </tr>
- `).join('')||'<tr><td colspan="5">Belum ada siswa.</td></tr>';
-}
-
-function renderStudentOptions(){
-
- $('pilihSiswa').innerHTML=
- '<option value="">Pilih siswa</option>'+
- siswa.map(s=>
- `<option value="${s.id}">${escapeHtml(s.nama)} — ${escapeHtml(s.kelas||'')}</option>`
- ).join('');
-}
-
-/* DASHBOARD */
-async function dashboard(){
-
- const r=await api('absensi&tanggal='+today());
- const rows=r.data||[];
-
- $('todayLabel').textContent=
- new Date(today()+'T00:00:00').toLocaleDateString('id-ID',{dateStyle:'full'});
-
- $('totalSiswa').textContent=siswa.length;
-
- $('sudahAbsen').textContent=
- new Set(rows.map(x=>String(x.siswa_id))).size;
-
- $('belumAbsen').textContent=
- Math.max(0,siswa.length-Number($('sudahAbsen').textContent));
-}
-
-/* SIMPAN ABSENSI */
-async function saveAttendance(id,status,date=today()){
-
- if(!id){
-  throw new Error('Pilih siswa terlebih dahulu.');
+ try {
+  await masukAplikasi();
+ } catch(e) {
+  logout();
  }
+}
 
- await api('absensi_simpan','POST',{
-  siswa_id:Number(id),
-  status,
-  tanggal:date
+function logout() {
+ if (scanner) stopScan();
+ localStorage.removeItem('absensi_token');
+ token = '';
+ location.reload();
+}
+
+/* =====================================================
+   NAVIGASI
+===================================================== */
+function showPage(page) {
+ document.querySelectorAll('[id^="page-"]').forEach(el => el.classList.add('hidden'));
+ document.getElementById('page-' + page).classList.remove('hidden');
+
+ if (page === 'dashboard') updateDashboard();
+ if (page === 'siswa') tampilkanSiswa();
+ if (page === 'manual') tampilkanManual();
+ if (page === 'harian') muatHarian();
+ if (page === 'bulanan') muatBulanan();
+}
+
+/* =====================================================
+   DATA KELAS
+===================================================== */
+async function muatKelas() {
+ const r = await api('kelas');
+ kelas = dataAPI(r);
+
+ const selects = ['kelasSiswa','filterKelas','manualKelas'];
+
+ selects.forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+
+  const old = el.value;
+  const first = id === 'filterKelas'
+   ? '<option value="">Semua Kelas</option>'
+   : '<option value="">Pilih Kelas</option>';
+
+  el.innerHTML = first + kelas.map(k => {
+   const idK = k.id ?? k.kelas_id;
+   const nama = k.nama_kelas ?? k.nama ?? k.kelas ?? '';
+   return `<option value="${esc(idK)}">${esc(nama)}</option>`;
+  }).join('');
+
+  if (old) el.value = old;
+ });
+}
+
+/* =====================================================
+   DATA SISWA
+===================================================== */
+async function muatSiswa() {
+ const r = await api('siswa');
+ siswa = dataAPI(r);
+ tampilkanSiswa();
+ document.getElementById('totalSiswa').textContent = siswa.length;
+}
+
+function namaKelas(id) {
+ const k = kelas.find(x => String(x.id ?? x.kelas_id) === String(id));
+ return k ? (k.nama_kelas ?? k.nama ?? k.kelas) : '';
+}
+
+function tampilkanSiswa() {
+ const cari = (document.getElementById('cariSiswa')?.value || '').toLowerCase();
+ const filter = document.getElementById('filterKelas')?.value || '';
+
+ const list = siswa.filter(s => {
+  const nama = String(s.nama || s.nama_siswa || '').toLowerCase();
+  const nis = String(s.nis || '').toLowerCase();
+  const idK = String(s.kelas_id ?? s.id_kelas ?? '');
+  return (!cari || nama.includes(cari) || nis.includes(cari)) &&
+         (!filter || idK === filter);
  });
 
- await dashboard();
+ document.getElementById('tabelSiswa').innerHTML = list.map((s,i) => {
+  const id = s.id ?? s.siswa_id;
+  const nama = s.nama ?? s.nama_siswa ?? '';
+  const nis = s.nis ?? '';
+  const k = s.nama_kelas || namaKelas(s.kelas_id ?? s.id_kelas);
 
- return 'Absensi '+status+' berhasil disimpan.';
+  return `<tr>
+   <td>${i+1}</td>
+   <td>${esc(nama)}</td>
+   <td>${esc(nis)}</td>
+   <td>${esc(k)}</td>
+   <td><button class="secondary" onclick="cetakQR('${esc(id)}')">QR</button></td>
+   <td class="no-print">
+    <button class="danger" onclick="hapusSiswa('${esc(id)}')">Hapus</button>
+   </td>
+  </tr>`;
+ }).join('');
 }
 
-/* TAMBAH SISWA */
-async function addStudent(){
+async function tambahSiswa() {
+ const nama = document.getElementById('namaSiswa').value.trim();
+ const nis = document.getElementById('nisSiswa').value.trim();
+ const kelas_id = document.getElementById('kelasSiswa').value;
 
- try{
-
-  await api('siswa_create','POST',{
-   nama:$('namaSiswa').value.trim(),
-   nis:$('nisSiswa').value.trim(),
-   kelas_id:Number($('kelasSiswa').value)
-  });
-
-  $('namaSiswa').value='';
-  $('nisSiswa').value='';
-  $('kelasSiswa').value='';
-
-  await loadAll();
-
-  message('siswaMsg','Siswa berhasil ditambahkan.');
-
- }catch(e){
-
-  message('siswaMsg',e.message,true);
- }
-}
-
-/* HAPUS SISWA */
-async function deleteStudent(id){
-
- if(!confirm('Hapus siswa ini beserta catatan absensinya?')){
+ if (!nama || !kelas_id) {
+  alert('Nama dan kelas wajib diisi.');
   return;
  }
 
- try{
-
-  await api('siswa_delete','POST',{id:Number(id)});
-  await loadAll();
-
- }catch(e){
-
-  alert(e.message);
+ try {
+  await api('siswa_create',{nama,nis,kelas_id},'POST');
+  alert('Data siswa berhasil disimpan.');
+  document.getElementById('namaSiswa').value = '';
+  document.getElementById('nisSiswa').value = '';
+  await muatSiswa();
+ } catch(e) {
+  alert('Gagal menyimpan siswa: ' + e.message);
  }
 }
 
-/* REKAP HARIAN */
-async function dailyReport(){
+async function hapusSiswa(id) {
+ if (!confirm('Yakin ingin menghapus siswa ini?')) return;
 
- const date=$('tanggalRekap').value||today();
-
- try{
-
-  const r=await api('absensi&tanggal='+date);
-  harian=r.data||[];
-
-  $('tabelHarian').innerHTML=harian.map((s,i)=>`
-  <tr>
-  <td>${i+1}</td>
-  <td>${escapeHtml(s.nama)}</td>
-  <td>${escapeHtml(s.kelas)}</td>
-  <td>${escapeHtml(s.nis)}</td>
-  <td>${escapeHtml(s.status)}</td>
-  </tr>
-  `).join('')||'<tr><td colspan="5">Belum ada absensi pada tanggal ini.</td></tr>';
-
-  $('infoHarian').textContent='Jumlah catatan: '+harian.length;
-
- }catch(e){
-
-  message('infoHarian',e.message,true);
+ try {
+  await api('siswa_delete',{id},'POST');
+  alert('Data siswa berhasil dihapus.');
+  await muatSiswa();
+ } catch(e) {
+  alert('Gagal menghapus siswa: ' + e.message);
  }
 }
 
-/* REKAP BULANAN */
-async function monthlyReport(){
+/* =====================================================
+   IMPORT EXCEL DAN CSV
+===================================================== */
+function templateExcel() {
+ const rows = [
+  ['nama','nis','kelas'],
+  ['Ahmad','1001','1A'],
+  ['Fatimah','1002','1A']
+ ];
+ const ws = XLSX.utils.aoa_to_sheet(rows);
+ const wb = XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,ws,'Data Siswa');
+ XLSX.writeFile(wb,'Template_Data_Siswa.xlsx');
+}
 
- try{
+async function importExcel() {
+ const file = document.getElementById('fileExcel').files[0];
+ if (!file) return alert('Pilih file Excel atau CSV terlebih dahulu.');
 
-  const r=await api('rekap_bulanan&bulan='+$('bulanRekap').value);
-  bulanan=r.data||[];
+ try {
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer);
+  const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]],{defval:''});
 
-  $('tabelBulanan').innerHTML=bulanan.map((s,i)=>`
-  <tr>
-  <td>${i+1}</td>
-  <td>${escapeHtml(s.nama)}</td>
-  <td>${escapeHtml(s.kelas)}</td>
-  <td>${escapeHtml(s.nis)}</td>
-  <td>${s.hadir||0}</td>
-  <td>${s.izin||0}</td>
-  <td>${s.sakit||0}</td>
-  <td>${s.alpa||0}</td>
-  </tr>
-  `).join('')||'<tr><td colspan="8">Belum ada data.</td></tr>';
+  if (!rows.length) return alert('File tidak berisi data.');
 
-  $('infoBulanan').textContent='Jumlah siswa: '+bulanan.length;
+  let berhasil = 0;
+  let gagal = 0;
 
- }catch(e){
+  for (const row of rows) {
+   const normalized = {};
+   Object.keys(row).forEach(k => {
+    normalized[String(k).toLowerCase().trim().replace(/[\s_-]+/g,'')] = row[k];
+   });
 
-  message('infoBulanan',e.message,true);
+   const nama = normalized.nama || normalized.namasiswa;
+   const nis = normalized.nis || normalized.nomorinduksiswa || '';
+   const kelasNama = String(normalized.kelas || normalized.namakelas || '').trim().toUpperCase();
+
+   const k = kelas.find(x =>
+    String(x.nama_kelas ?? x.nama ?? x.kelas ?? '').toUpperCase() === kelasNama
+   );
+
+   if (!nama || !k) { gagal++; continue; }
+
+   try {
+    await api('siswa_create',{
+     nama:String(nama).trim(),
+     nis:String(nis).trim(),
+     kelas_id:k.id ?? k.kelas_id
+    },'POST');
+    berhasil++;
+   } catch(e) {
+    gagal++;
+   }
+  }
+
+  await muatSiswa();
+  alert(`Import selesai.\nBerhasil: ${berhasil}\nGagal: ${gagal}`);
+ } catch(e) {
+  alert('Gagal membaca file: ' + e.message);
  }
 }
 
-/* EKSPOR CSV */
-function csv(rows,headers,filename){
-
- const content='\ufeff'+[
-  headers.join(';'),
-  ...rows.map(r=>
-   r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')
-  )
- ].join('\r\n');
-
- const a=document.createElement('a');
-
- a.href=URL.createObjectURL(
-  new Blob([content],{type:'text/csv;charset=utf-8'})
- );
-
- a.download=filename;
- a.click();
-
- URL.revokeObjectURL(a.href);
+/* =====================================================
+   QR CODE SISWA
+===================================================== */
+function payloadQR(s) {
+ return 'ABSENSI:' + (s.id ?? s.siswa_id);
 }
 
-/* TAMPILKAN QR */
-function showQR(id){
+function buatQR(text, size=180) {
+ const div = document.createElement('div');
+ new QRCode(div,{
+  text:String(text),
+  width:size,
+  height:size,
+  correctLevel:QRCode.CorrectLevel.M
+ });
+ return new Promise(resolve => {
+  setTimeout(() => {
+   const canvas = div.querySelector('canvas');
+   const img = div.querySelector('img');
+   resolve(canvas ? canvas.toDataURL('image/png') : img?.src || '');
+  },150);
+ });
+}
 
- const s=siswa.find(x=>String(x.id)===String(id));
+async function cetakQR(id) {
+ const s = siswa.find(x => String(x.id ?? x.siswa_id) === String(id));
+ if (!s) return alert('Data siswa tidak ditemukan.');
 
- if(!s)return;
-
- const w=window.open('','_blank');
-
- if(!w){
-  alert('Izinkan pop-up untuk membuka QR.');
-  return;
- }
+ const img = await buatQR(payloadQR(s),220);
+ const w = window.open('','_blank');
+ if (!w) return alert('Izinkan pop-up untuk mencetak QR.');
 
  w.document.write(`
- <!doctype html>
- <html>
- <head>
- <meta charset="utf-8">
- <title>QR Siswa</title>
- <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script>
- </head>
- <body style="font-family:Arial;text-align:center;padding:25px">
- <h3>${escapeHtml(s.nama)}</h3>
- <p>${escapeHtml(s.kelas||'')} | NIS ${escapeHtml(s.nis)}</p>
- <div id="q" style="display:inline-block"></div>
- <p>ABSENSI:${s.id}</p>
- <script>
- new QRCode(document.getElementById("q"),{
-  text:"ABSENSI:${s.id}",
-  width:220,
-  height:220
- });
- <\/script>
- </body>
- </html>
+  <html><head><title>QR Siswa</title>
+  <style>body{text-align:center;font-family:Arial;padding:30px}
+  img{width:220px}h2{margin-bottom:5px}</style></head>
+  <body>
+  <h2>SD ISLAM AL AZIZIYAH</h2>
+  <h3>${esc(s.nama ?? s.nama_siswa)}</h3>
+  <p>NIS: ${esc(s.nis || '-')} | Kelas: ${esc(s.nama_kelas || namaKelas(s.kelas_id))}</p>
+  <img src="${img}">
+  <p>ABSENSI SISWA</p>
+  <script>window.onload=()=>window.print();<\/script>
+  </body></html>
  `);
-
  w.document.close();
 }
 
-/* SCAN QR */
-async function startScanner(){
+async function downloadQRKelas() {
+ const kelasId = document.getElementById('filterKelas').value;
+ if (!kelasId) return alert('Pilih kelas pada filter daftar siswa terlebih dahulu.');
 
- if(!window.Html5Qrcode){
-  message('scanMsg','Library kamera gagal dimuat.',true);
+ const list = siswa.filter(s =>
+  String(s.kelas_id ?? s.id_kelas) === String(kelasId)
+ );
+
+ if (!list.length) return alert('Tidak ada siswa di kelas ini.');
+
+ if (!window.jspdf || !window.JSZip || !window.QRCode) {
+  return alert('Pustaka PDF, ZIP, atau QR belum berhasil dimuat. Periksa internet.');
+ }
+
+ const {jsPDF} = window.jspdf;
+ const pdf = new jsPDF();
+ const namaK = namaKelas(kelasId) || 'Kelas';
+ const zip = new JSZip();
+
+ for (let i=0; i<list.length; i++) {
+  const s = list[i];
+  if (i > 0) pdf.addPage();
+
+  const img = await buatQR(payloadQR(s),220);
+
+  pdf.setFontSize(18);
+  pdf.text('SD ISLAM AL AZIZIYAH',105,25,{align:'center'});
+  pdf.setFontSize(15);
+  pdf.text('KARTU QR ABSENSI SISWA',105,38,{align:'center'});
+  pdf.addImage(img,'PNG',65,48,80,80);
+  pdf.setFontSize(13);
+  pdf.text(String(s.nama ?? s.nama_siswa ?? ''),105,145,{align:'center'});
+  pdf.text('NIS: '+String(s.nis || '-'),105,155,{align:'center'});
+  pdf.text('Kelas: '+namaK,105,165,{align:'center'});
+ }
+
+ zip.file('QR_Absensi_'+namaK+'.pdf',pdf.output('blob'));
+
+ const content = await zip.generateAsync({type:'blob'});
+ const url = URL.createObjectURL(content);
+ const a = document.createElement('a');
+ a.href = url;
+ a.download = 'QR_Absensi_'+namaK+'.zip';
+ a.click();
+ URL.revokeObjectURL(url);
+}
+
+/* =====================================================
+   SCAN QR
+===================================================== */
+async function mulaiScan() {
+ if (!window.Html5Qrcode) return alert('Pustaka pemindai QR belum dimuat.');
+ if (scanner) await stopScan();
+
+ scanner = new Html5Qrcode('reader');
+
+ try {
+  await scanner.start(
+   {facingMode:'environment'},
+   {fps:10,qrbox:{width:250,height:250}},
+   async decodedText => {
+    if (scanLock) return;
+    scanLock = true;
+    await prosesQR(decodedText);
+    setTimeout(()=>scanLock=false,1800);
+   },
+   () => {}
+  );
+  pesan('scanMessage','Kamera aktif. Arahkan ke QR siswa.');
+ } catch(e) {
+  scanner = null;
+  pesan('scanMessage','Kamera gagal dibuka: ' + e,true);
+ }
+}
+
+async function stopScan() {
+ if (scanner) {
+  try { await scanner.stop(); } catch(e) {}
+  try { scanner.clear(); } catch(e) {}
+  scanner = null;
+ }
+}
+
+async function prosesQR(text) {
+ const id = String(text).trim().replace(/^ABSENSI:/i,'');
+ const s = siswa.find(x => String(x.id ?? x.siswa_id) === id);
+
+ if (!s) {
+  pesan('scanMessage','QR tidak ditemukan dalam daftar siswa.',true);
   return;
  }
 
- try{
+ try {
+  await api('absensi_simpan',{
+   siswa_id:id,
+   status:'Hadir',
+   tanggal:tanggalHariIni()
+  },'POST');
 
-  if(!qr){
-   qr=new Html5Qrcode('reader');
+  pesan('scanMessage',
+   'Berhasil! ' + (s.nama ?? s.nama_siswa) + ' tercatat HADIR.');
+  await updateDashboard();
+ } catch(e) {
+  pesan('scanMessage','Gagal menyimpan absensi: ' + e.message,true);
+ }
+}
+
+/* =====================================================
+   ABSENSI MANUAL
+===================================================== */
+function tampilkanManual() {
+ const kelasId = document.getElementById('manualKelas').value;
+ const list = siswa.filter(s =>
+  String(s.kelas_id ?? s.id_kelas) === String(kelasId)
+ );
+
+ document.getElementById('daftarManual').innerHTML = list.map(s => {
+  const id = s.id ?? s.siswa_id;
+  return `<div class="card" style="padding:10px;margin:7px 0">
+   <b>${esc(s.nama ?? s.nama_siswa)}</b>
+   <div style="font-size:12px;color:#667">NIS: ${esc(s.nis || '-')}</div>
+   <select class="statusManual" data-id="${esc(id)}">
+    <option value="Hadir">Hadir</option>
+    <option value="Izin">Izin</option>
+    <option value="Sakit">Sakit</option>
+    <option value="Alpa">Alpa</option>
+   </select>
+  </div>`;
+ }).join('') || '<p>Belum ada siswa di kelas ini.</p>';
+}
+
+async function simpanSemuaManual() {
+ const tanggal = document.getElementById('manualTanggal').value;
+ const inputs = [...document.querySelectorAll('.statusManual')];
+
+ if (!tanggal) return alert('Pilih tanggal absensi.');
+ if (!inputs.length) return alert('Tidak ada siswa untuk disimpan.');
+
+ let ok=0, fail=0;
+
+ for (const el of inputs) {
+  try {
+   await api('absensi_simpan',{
+    siswa_id:el.dataset.id,
+    status:el.value,
+    tanggal
+   },'POST');
+   ok++;
+  } catch(e) {
+   fail++;
   }
+ }
 
-  await qr.start(
-   {facingMode:'environment'},
-   {fps:10,qrbox:{width:230,height:230}},
-   async decoded=>{
+ alert(`Absensi selesai.\nBerhasil: ${ok}\nGagal: ${fail}`);
+ await updateDashboard();
+}
 
-    if(scanLock)return;
-    scanLock=true;
+/* =====================================================
+   REKAP HARIAN DAN DASHBOARD
+===================================================== */
+async function ambilHarian(tanggal) {
+ const r = await api('absensi',null,'GET');
+ let list = dataAPI(r);
 
-    try{
+ if (tanggal) {
+  list = list.filter(x => String(x.tanggal || '').slice(0,10) === tanggal);
+ }
+ return list;
+}
 
-     const id=decoded.trim().replace(/^ABSENSI:/i,'');
-     const s=siswa.find(x=>String(x.id)===id);
+async function updateDashboard() {
+ try {
+  const tanggal = document.getElementById('dashTanggal').value || tanggalHariIni();
+  const list = await ambilHarian(tanggal);
 
-     if(!s){
-      throw new Error('QR tidak cocok dengan data siswa.');
-     }
+  const jumlah = status => list.filter(x =>
+   String(x.status || '').toLowerCase() === status.toLowerCase()
+  ).length;
 
-     message(
-      'scanMsg',
-      'Siswa: '+s.nama+' — '+await saveAttendance(id,'Hadir')
-     );
+  const hadir = jumlah('Hadir');
+  const izin = jumlah('Izin') + jumlah('Sakit');
+  const alpa = jumlah('Alpa');
+  const belum = Math.max(0,siswa.length-list.length);
 
-    }catch(e){
-
-     message('scanMsg',e.message,true);
-
-    }finally{
-
-     setTimeout(()=>scanLock=false,1800);
-    }
-   }
-  );
-
-  message('scanMsg','Kamera aktif. Arahkan ke QR siswa.');
-
- }catch(e){
-
-  message('scanMsg','Kamera gagal dibuka: '+e.message,true);
+  document.getElementById('totalSiswa').textContent = siswa.length;
+  document.getElementById('jumlahHadir').textContent = hadir;
+  document.getElementById('jumlahIzin').textContent = izin;
+  document.getElementById('jumlahAlpa').textContent = alpa+belum;
+ } catch(e) {
+  console.error(e);
  }
 }
 
-async function stopScanner(){
+async function muatHarian() {
+ const tanggal = document.getElementById('harianTanggal').value || tanggalHariIni();
 
- if(qr){
+ try {
+  harian = await ambilHarian(tanggal);
 
-  try{
-   if(qr.isScanning)await qr.stop();
-  }catch(e){}
-
-  message('scanMsg','Kamera dihentikan.');
+  document.getElementById('tabelHarian').innerHTML = harian.map((x,i) => `
+   <tr>
+    <td>${i+1}</td>
+    <td>${esc(x.nama_siswa || x.nama || '')}</td>
+    <td>${esc(x.nama_kelas || namaKelas(x.kelas_id) || '')}</td>
+    <td>${esc(x.tanggal || '')}</td>
+    <td><span class="status">${esc(x.status || '')}</span></td>
+   </tr>
+  `).join('') || '<tr><td colspan="5">Belum ada data absensi.</td></tr>';
+ } catch(e) {
+  alert('Gagal memuat rekap harian: ' + e.message);
  }
 }
 
-/* PINDAH MENU */
-function switchTab(id){
+/* =====================================================
+   REKAP BULANAN
+===================================================== */
+async function muatBulanan() {
+ const bulan = document.getElementById('bulanRekap').value;
+ if (!bulan) return;
 
- stopScanner();
+ try {
+  const r = await api('rekap_bulanan&bulan=' + encodeURIComponent(bulan));
+  bulanan = dataAPI(r);
 
- document.querySelectorAll('.pane').forEach(x=>
-  x.classList.add('hidden')
- );
-
- $(id).classList.remove('hidden');
-
- document.querySelectorAll('[data-tab]').forEach(b=>
-  b.classList.toggle('active',b.dataset.tab===id)
- );
-
- if(id==='rekap'){
-  dailyReport();
+  document.getElementById('tabelBulanan').innerHTML = bulanan.map((x,i) => `
+   <tr>
+    <td>${i+1}</td>
+    <td>${esc(x.nama_siswa || x.nama || '')}</td>
+    <td>${esc(x.nama_kelas || namaKelas(x.kelas_id) || '')}</td>
+    <td>${esc(x.hadir ?? x.total_hadir ?? 0)}</td>
+    <td>${esc(x.izin ?? 0)}</td>
+    <td>${esc(x.sakit ?? 0)}</td>
+    <td>${esc(x.alpa ?? 0)}</td>
+   </tr>
+  `).join('') || '<tr><td colspan="7">Belum ada data.</td></tr>';
+ } catch(e) {
+  alert('Gagal memuat rekap bulanan: ' + e.message);
  }
 }
 
-/* TOMBOL */
-$('loginBtn').onclick=login;
+/* =====================================================
+   EXPORT CSV
+===================================================== */
+function downloadCSV(rows, filename) {
+ if (!rows.length) return alert('Tidak ada data untuk diekspor.');
 
-$('password').addEventListener('keydown',e=>{
- if(e.key==='Enter')login();
-});
+ const keys = Object.keys(rows[0]);
+ const csv = [
+  keys.join(';'),
+  ...rows.map(row => keys.map(k =>
+   '"' + String(row[k] ?? '').replace(/"/g,'""') + '"'
+  ).join(';'))
+ ].join('\n');
 
-$('logout').onclick=async()=>{
-
- await stopScanner();
-
- token='';
- guru=null;
-
- localStorage.removeItem('absensi_token');
-
- $('app').classList.add('hidden');
- $('login').classList.remove('hidden');
- $('password').value='';
-};
-
-$('simpanSiswa').onclick=addStudent;
-
-$('cariSiswa').oninput=renderStudents;
-
-$('daftarSiswa').onclick=e=>{
-
- const del=e.target.closest('[data-del]');
- const qrbtn=e.target.closest('[data-qr]');
-
- if(del)deleteStudent(del.dataset.del);
- if(qrbtn)showQR(qrbtn.dataset.qr);
-};
-
-$('simpanManual').onclick=async()=>{
-
- try{
-
-  message(
-   'manualMsg',
-   await saveAttendance(
-    $('pilihSiswa').value,
-    $('statusManual').value,
-    $('tanggalManual').value
-   )
-  );
-
- }catch(e){
-
-  message('manualMsg',e.message,true);
- }
-};
-
-$('mulaiScan').onclick=startScanner;
-$('stopScan').onclick=stopScanner;
-$('tampilHarian').onclick=dailyReport;
-$('tampilBulanan').onclick=monthlyReport;
-
-$('csvHarian').onclick=()=>csv(
- harian.map(s=>[s.nama,s.kelas,s.nis,s.status]),
- ['Nama','Kelas','NIS','Status'],
- 'Rekap_Harian.csv'
-);
-
-$('csvBulanan').onclick=()=>csv(
- bulanan.map(s=>[
-  s.nama,s.kelas,s.nis,s.hadir,s.izin,s.sakit,s.alpa
- ]),
- ['Nama','Kelas','NIS','Hadir','Izin','Sakit','Alpa'],
- 'Rekap_Bulanan.csv'
-);
-
-document.querySelectorAll('[data-tab]').forEach(b=>{
- b.onclick=()=>switchTab(b.dataset.tab);
-});
-
-/* TANGGAL AWAL */
-$('tanggalManual').value=today();
-$('tanggalRekap').value=today();
-$('bulanRekap').value=today().slice(0,7);
-
-/* PULIHKAN SESI */
-if(token){
- openApp();
+ const blob = new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+ const url = URL.createObjectURL(blob);
+ const a = document.createElement('a');
+ a.href=url;
+ a.download=filename;
+ a.click();
+ URL.revokeObjectURL(url);
 }
+
+function exportSiswa() {
+ downloadCSV(siswa,'Data_Siswa_SDI_Al_Aziziyah.csv');
+}
+
+function exportHarian() {
+ downloadCSV(harian,'Rekap_Harian_SDI_Al_Aziziyah.csv');
+}
+
+function exportBulanan() {
+ downloadCSV(bulanan,'Rekap_Bulanan_SDI_Al_Aziziyah.csv');
+}
+
+function cetakSiswa() {
+ window.print();
+}
+
+/* =====================================================
+   MULAI APLIKASI
+===================================================== */
+document.getElementById('dashTanggal').addEventListener('change',updateDashboard);
+document.getElementById('harianTanggal').addEventListener('change',muatHarian);
+document.getElementById('bulanRekap').addEventListener('change',muatBulanan);
+
+cekLogin();
 </script>
 </body>
 </html>
